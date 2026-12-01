@@ -1098,3 +1098,147 @@ def test_cleanup_deletes_only_old_empty_guests(client, db, user_a, user_b, monke
 def test_session_creation_is_rate_limited(client):
     codes = [client.post("/api/auth/session", json={}).status_code for _ in range(40)]
     assert 429 in codes
+
+
+# --- Instagram's DM spam limit (error 368): pause, catch up, shorter repeat replies ---
+
+def _clear_dm_pause(db):
+    from backend.models import BotSetting
+    db.query(BotSetting).delete()
+    db.commit()
+
+
+def _instagram_answers(monkeypatch, status, body):
+    import httpx
+    import backend.instagram_bot as bot
+    calls = []
+
+    def answer(request):
+        calls.append(request.url.host)
+        return httpx.Response(status, json=body)
+
+    original = httpx.Client
+    monkeypatch.setattr(bot.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
+    monkeypatch.setattr(httpx, "Client", lambda **kw: original(transport=httpx.MockTransport(answer), **kw))
+    return calls
+
+
+def test_spam_block_pauses_every_reply(db, monkeypatch):
+    import backend.instagram_bot as bot
+    from backend import dm_guard
+    _clear_dm_pause(db)
+    calls = _instagram_answers(monkeypatch, 400, {"error": {"code": 368, "message": "We limit how often you can post"}})
+    assert bot.send_instagram_dm_sync("70001", "hi") is False
+    assert calls == ["graph.instagram.com"]  # never the facebook.com route, which always 401s
+    assert dm_guard.is_paused()
+    assert bot.send_instagram_dm_sync("70002", "hi") is False
+    assert calls == ["graph.instagram.com"]  # paused: Instagram isn't asked again
+    _clear_dm_pause(db)
+
+
+def test_a_repeat_block_doubles_the_pause(db, monkeypatch):
+    import datetime as dt
+    from backend import dm_guard
+    _clear_dm_pause(db)
+    first = dm_guard.record_block()
+    assert dt.timedelta(hours=1.9) < first - dt.datetime.utcnow() <= dt.timedelta(hours=2)
+    second = dm_guard.record_block()  # blocked again soon after
+    assert dt.timedelta(hours=3.9) < second - dt.datetime.utcnow() <= dt.timedelta(hours=4)
+    _clear_dm_pause(db)
+
+
+def test_other_send_errors_do_not_pause(db, monkeypatch):
+    import backend.instagram_bot as bot
+    from backend import dm_guard
+    _clear_dm_pause(db)
+    _instagram_answers(monkeypatch, 400, {"error": {"code": 10, "message": "outside the allowed window"}})
+    assert bot.send_instagram_dm_sync("70003", "hi") is False
+    assert not dm_guard.is_paused()
+
+
+def _held_back(db, sender, user_id, status, title, hours_ago=1):
+    import datetime as dt
+    when = dt.datetime.utcnow() - dt.timedelta(hours=hours_ago)
+    reel = ReelItem(user_id=user_id, sender_id=sender, reel_url=f"https://www.instagram.com/reel/{title.replace(' ', '')}/",
+                    source="instagram_dm", status=status, title=title, dm_replied=False, dm_failed_at=when, created_at=when)
+    db.add(reel)
+    db.commit()
+    return reel.id
+
+
+def test_held_back_replies_become_one_catch_up_dm_per_person(db, monkeypatch):
+    import backend.routes as routes
+    from backend.models import User
+    _clear_dm_pause(db)
+    monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
+    monkeypatch.setattr(routes, "claim_message", lambda db_, key, window=None: True)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    sent = []
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg: sent.append((sender, msg)) or True)
+    owner = User(display_name="catch-up owner", auth_token="rm_catch_up_owner", instagram_sender_id="72001")
+    db.add(owner)
+    db.commit()
+    ids = [_held_back(db, "72001", owner.id, "completed", "Five AI tools"),
+           _held_back(db, "72001", owner.id, "completed", "Morning routine"),
+           _held_back(db, "72001", owner.id, "failed", "Private reel")]
+    too_old = _held_back(db, "72002", None, "completed", "Two days ago", hours_ago=30)
+
+    assert routes.send_missed_replies() == 1
+    assert len(sent) == 1 and sent[0][0] == "72001"  # one message, only to the recent sender
+    msg = sent[0][1]
+    assert "Sorry for the slow reply" in msg and "saved the 2 reels" in msg and "Five AI tools" in msg
+    assert "1 couldn't be saved" in msg and "rm_catch_up_owner" in msg
+    db.expire_all()
+    assert all(db.get(ReelItem, i).dm_replied for i in ids)
+    assert not db.get(ReelItem, too_old).dm_replied  # past Instagram's 24-hour reply window
+
+    sent.clear()
+    assert routes.send_missed_replies() == 0 and sent == []  # nothing is sent twice
+
+
+def test_no_catch_up_while_still_paused(db, monkeypatch):
+    import backend.routes as routes
+    from backend import dm_guard
+    _clear_dm_pause(db)
+    monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
+    sent = []
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg: sent.append(msg) or True)
+    _held_back(db, "72003", None, "completed", "Waiting reel")
+    dm_guard.record_block()
+    assert routes.send_missed_replies() == 0 and sent == []
+    _clear_dm_pause(db)
+
+
+def test_failed_reply_is_queued_for_catch_up(db, monkeypatch):
+    import backend.routes as routes
+    monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg: False)
+    reel = ReelItem(reel_url="https://www.instagram.com/reel/QueuedReply/", source="instagram_dm",
+                    status="completed", title="Queued", sender_id="72004")
+    db.add(reel)
+    db.commit()
+    routes.reply_in_dm(db, reel, "72004", "instagram_dm")
+    db.expire_all()
+    stored = db.get(ReelItem, reel.id)
+    assert stored.dm_replied is False and stored.dm_failed_at is not None
+
+
+def test_carousel_link_steps_are_sent_once_per_person(db, monkeypatch):
+    import backend.routes as routes
+    from backend.models import User
+    monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
+    sent = []
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg: sent.append(msg) or True)
+    person = User(display_name="tip person", auth_token="rm_tip_person", instagram_sender_id="72005")
+    db.add(person)
+    db.commit()
+    cover = [{"number": 1, "text": "Cover", "status": "read", "cover_only": True}]
+    for n in (1, 2):
+        reel = ReelItem(user_id=person.id, reel_url=f"instagram-media:7200500{n}", source="instagram_dm",
+                        status="completed", title="Shared post", slides=cover, sender_id="72005")
+        db.add(reel)
+        db.commit()
+        routes.reply_in_dm(db, reel, "72005", "instagram_dm")
+    assert "Copy link" in sent[0]  # full steps the first time
+    assert "Copy link" not in sent[1] and "Send the post link to save every slide" in sent[1]
+    assert len(sent[1]) < len(sent[0]) / 2

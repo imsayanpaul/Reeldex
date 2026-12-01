@@ -14,72 +14,45 @@ def extract_reel_urls_from_text(text: str) -> List[str]:
     matches = re.findall(pattern, text)
     return matches
 
+# Sends use graph.instagram.com only: the bot's Instagram-login token is always rejected by
+# graph.facebook.com (401 "Cannot parse access token").
+SEND_URL = "https://graph.instagram.com/v21.0/me/messages"
+
+
 async def send_instagram_dm(recipient_id: str, message_text: str) -> bool:
-    """
-    Sends a Direct Message to an Instagram user using Instagram Graph API.
-    Supports both graph.instagram.com and graph.facebook.com.
-    """
-    if not settings.INSTAGRAM_PAGE_ACCESS_TOKEN:
-        print("[Instagram Bot] Cannot send DM: INSTAGRAM_PAGE_ACCESS_TOKEN is not configured.")
-        return False
+    """Async wrapper: the send itself is the same as send_instagram_dm_sync."""
+    import asyncio
+    return await asyncio.to_thread(send_instagram_dm_sync, recipient_id, message_text)
 
-    headers = {
-        "Authorization": f"Bearer {settings.INSTAGRAM_PAGE_ACCESS_TOKEN}",
-        "Content-Type": "application/json"
-    }
-    payload = {
-        "recipient": {"id": recipient_id},
-        "message": {"text": message_text}
-    }
-
-    # Try graph.instagram.com first (for IG tokens), fallback to graph.facebook.com
-    endpoints = [
-        "https://graph.instagram.com/v21.0/me/messages",
-        "https://graph.facebook.com/v21.0/me/messages"
-    ]
-
-    async with httpx.AsyncClient() as client:
-        for url in endpoints:
-            try:
-                response = await client.post(url, json=payload, headers=headers, timeout=12.0)
-                if response.status_code == 200:
-                    print(f"[Instagram Bot] Successfully sent automated DM reply to {recipient_id} via {url}")
-                    return True
-                else:
-                    print(f"[Instagram Bot] Endpoint {url} status: {response.status_code} - {response.text}")
-            except Exception as e:
-                print(f"[Instagram Bot] Error calling {url}: {e}")
-
-    return False
 
 def send_instagram_dm_sync(recipient_id: str, message_text: str) -> bool:
-    """Synchronous DM sender for thread pool background workers."""
+    """Sends a DM. False if it didn't go out, including while Instagram has us paused."""
+    from backend import dm_guard
     if not settings.INSTAGRAM_PAGE_ACCESS_TOKEN:
         return False
-
-    headers = {
-        "Authorization": f"Bearer {settings.INSTAGRAM_PAGE_ACCESS_TOKEN}",
-        "Content-Type": "application/json"
-    }
-    payload = {
-        "recipient": {"id": recipient_id},
-        "message": {"text": message_text}
-    }
-    endpoints = [
-        "https://graph.instagram.com/v21.0/me/messages",
-        "https://graph.facebook.com/v21.0/me/messages"
-    ]
-    with httpx.Client() as client:
-        for url in endpoints:
-            try:
-                resp = client.post(url, json=payload, headers=headers, timeout=12.0)
-                if resp.status_code == 200:
-                    print(f"[Instagram Bot Sync] Sent DM reply to {recipient_id}")
-                    return True
-                print(f"[Instagram Bot Sync] {url} status: {resp.status_code} - {resp.text[:300]}")
-            except Exception as e:
-                print(f"[Instagram Bot Sync Error]: {e}")
+    if dm_guard.is_paused():
+        print(f"[Instagram Bot] Replies paused (Instagram's spam limit); not sending to {recipient_id}")
+        return False
+    headers = {"Authorization": f"Bearer {settings.INSTAGRAM_PAGE_ACCESS_TOKEN}", "Content-Type": "application/json"}
+    payload = {"recipient": {"id": recipient_id}, "message": {"text": message_text}}
+    try:
+        with httpx.Client() as client:
+            resp = client.post(SEND_URL, json=payload, headers=headers, timeout=12.0)
+    except Exception as error:
+        print(f"[Instagram Bot] Send error: {type(error).__name__}: {error}")
+        return False
+    if resp.status_code == 200:
+        print(f"[Instagram Bot] Sent DM reply to {recipient_id}")
+        return True
+    try:
+        code = (resp.json().get("error") or {}).get("code")
+    except ValueError:
+        code = None
+    if code in dm_guard.BLOCK_CODES:
+        dm_guard.record_block()
+    print(f"[Instagram Bot] Send failed: HTTP {resp.status_code} - {resp.text[:300]}")
     return False
+
 
 def fetch_instagram_username(sender_id: str) -> Optional[str]:
     """The @username of someone who has messaged the account, or None.
