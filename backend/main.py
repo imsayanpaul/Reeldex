@@ -23,6 +23,23 @@ from backend.admin import router as admin_router
 # Create tables and add any newer columns
 run_migrations()
 
+
+def _catch_up_held_back_replies():
+    """Every 10 minutes, send the DM replies Instagram's spam limit held back (if any)."""
+    import time
+    from backend.routes import send_missed_replies, CATCH_UP_EVERY
+    while True:
+        time.sleep(CATCH_UP_EVERY.total_seconds())
+        try:
+            send_missed_replies()
+        except Exception as error:
+            print(f"[DM Pause] Catch-up failed: {type(error).__name__}: {error}")
+
+
+if settings.INSTAGRAM_PAGE_ACCESS_TOKEN:
+    import threading
+    threading.Thread(target=_catch_up_held_back_replies, name="dm-catch-up", daemon=True).start()
+
 if not settings.META_APP_SECRET:
     print("[Security] META_APP_SECRET is not set: Instagram webhook signatures are NOT verified. Set it in production.")
 

@@ -16,6 +16,7 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     last_seen_at = Column(DateTime, nullable=True)  # updated at most every 10 minutes
     username_lookup_failed_at = Column(DateTime, nullable=True)  # Instagram had no @username; retried weekly
+    share_tip_sent_at = Column(DateTime, nullable=True)  # when they got the "send the post link" steps
 
     # Relationships
     reels = relationship("ReelItem", back_populates="user", cascade="all, delete-orphan")
@@ -84,6 +85,7 @@ class ReelItem(Base):
     status = Column(String(50), default="pending")  # pending, downloading, transcribing, completed, failed
     error_message = Column(Text, nullable=True)
     dm_replied = Column(Boolean, default=False)
+    dm_failed_at = Column(DateTime, nullable=True)  # the reply couldn't be sent; caught up later
     
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
@@ -124,6 +126,15 @@ class SavedChat(Base):
     title = Column(String(200), nullable=False)
     messages = Column(JSON, default=list)  # [{"role": "user"|"assistant", "content": str, "citations": [...]}]
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
+class BotSetting(Base):
+    """Small shared values every worker must agree on, like Instagram's DM pause."""
+    __tablename__ = "bot_settings"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(String(64), nullable=True)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
 

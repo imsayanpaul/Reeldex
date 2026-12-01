@@ -190,20 +190,27 @@ def reply_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: s
     flags = speech_flags(reel)
     head = f"✨ Saved to your ReelDex!\n\n🎬 {reel.title or 'Instagram Reel'}{creator}\n"
     link = vault_link(user, reel.id)
+    first_tip = False
     if reel.slides and any(s.get("cover_only") for s in reel.slides):
         # Instagram doesn't say how many slides a shared post has, so this goes to every
-        # shared post: the cover is saved either way, and the link gets the rest
-        msg = (
-            f"{head}\n📌 I saved the first slide.\n\n"
-            "Has this post got more than one slide? When you share a post, Instagram only sends me the first one. "
-            "To save every slide, send me the link instead:\n\n"
-            "1️⃣ Open the post on Instagram\n"
-            "2️⃣ Tap ✈️ (share) or ⋯\n"
-            "3️⃣ Tap \"Copy link\"\n"
-            "4️⃣ Paste the link here\n\n"
-            "I'll read every slide and replace this copy, so you'll still have just one.\n\n"
-            f"🔗 View it:\n{link}"
-        )
+        # shared post: the cover is saved either way, and the link gets the rest.
+        # The full steps go once per person; after that a short line (long, repeated,
+        # link-heavy DMs are what trips Instagram's spam limit).
+        first_tip = not (user and user.share_tip_sent_at)
+        if first_tip:
+            msg = (
+                f"{head}\n📌 I saved the first slide.\n\n"
+                "Has this post got more than one slide? When you share a post, Instagram only sends me the first one. "
+                "To save every slide, send me the link instead:\n\n"
+                "1️⃣ Open the post on Instagram\n"
+                "2️⃣ Tap ✈️ (share) or ⋯\n"
+                "3️⃣ Tap \"Copy link\"\n"
+                "4️⃣ Paste the link here\n\n"
+                "I'll read every slide and replace this copy, so you'll still have just one.\n\n"
+                f"🔗 View it:\n{link}"
+            )
+        else:
+            msg = f"{head}\n📌 Saved the first slide. Send the post link to save every slide.\n\n🔗 {link}"
     elif reel.slides:
         count = sum(1 for s in reel.slides if s["text"])
         upgraded = "\nThis replaces the cover-only version you shared earlier.\n" if replaced else ""
@@ -229,7 +236,12 @@ def reply_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: s
         msg = (
             f"{head}🏷️ [{reel.category or 'General Knowledge'}]\n\n🔗 View summary & transcript:\n{link}"
         )
-    reel.dm_replied = send_instagram_dm_sync(sender_id, msg)
+    sent = send_instagram_dm_sync(sender_id, msg)
+    reel.dm_replied = sent
+    if sent and first_tip and user:
+        user.share_tip_sent_at = datetime.datetime.utcnow()
+    if not sent:
+        reel.dm_failed_at = datetime.datetime.utcnow()  # caught up by send_missed_replies
     db.commit()
 
 
@@ -244,9 +256,81 @@ def reply_failed_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], so
             f"You can retry it from your vault:\n{vault_link(user, reel.id)}"
         )
         reel.dm_replied = send_instagram_dm_sync(sender_id, msg)
+        if not reel.dm_replied:
+            reel.dm_failed_at = datetime.datetime.utcnow()  # caught up by send_missed_replies
         db.commit()
     except Exception as dm_error:
         print(f"[DM] Couldn't send the failure reply for reel #{reel.id}: {dm_error}")
+
+
+CATCH_UP_EVERY = datetime.timedelta(minutes=10)
+CATCH_UP_USERS_PER_RUN = 20
+
+
+def catch_up_message(user: Optional[User], reels: List[ReelItem]) -> str:
+    """One DM per person for every reply Instagram held back."""
+    saved = [r for r in reels if r.status == "completed"]
+    failed = [r for r in reels if r.status == "failed"]
+    lines = ["Sorry for the slow reply! Instagram paused my messages for a while."]
+    if saved:
+        titles = [f"• {(r.title or 'Instagram reel')[:60]}" for r in saved[:3]]
+        more = f"\n…and {len(saved) - 3} more" if len(saved) > 3 else ""
+        noun = "reel" if len(saved) == 1 else "reels"
+        lines.append(f"✅ I saved the {len(saved)} {noun} you sent:\n" + "\n".join(titles) + more)
+    if failed:
+        lines.append(f"😕 {len(failed)} couldn't be saved. You can retry {'it' if len(failed) == 1 else 'them'} in your vault.")
+    lines.append(f"🔗 Open your vault:\n{vault_link(user)}")
+    return "\n\n".join(lines)
+
+
+def send_missed_replies() -> int:
+    """After an Instagram pause, send each person one DM for the replies they missed.
+
+    Only reels from the last 23 hours: Instagram doesn't let a business message someone
+    more than 24 hours after their last message. Runs on one worker at a time and
+    stops as soon as Instagram blocks again. Returns how many people were messaged.
+    """
+    import time
+    from collections import OrderedDict
+    from backend import dm_guard
+    from backend.database import SessionLocal
+    if not settings.INSTAGRAM_PAGE_ACCESS_TOKEN or dm_guard.is_paused():
+        return 0
+    db = SessionLocal()
+    try:
+        now = datetime.datetime.utcnow()
+        pending = db.query(ReelItem).filter(
+            ReelItem.source == "instagram_dm",
+            ReelItem.dm_replied == False,  # noqa: E712
+            ReelItem.dm_failed_at.isnot(None),
+            ReelItem.sender_id.isnot(None),
+            ReelItem.status.in_(("completed", "failed")),
+            ReelItem.created_at >= now - dm_guard.REPLY_WINDOW,
+        ).order_by(ReelItem.created_at).all()
+        if not pending:
+            return 0
+        # One worker per round, so two workers never send the same catch-up twice
+        if not claim_message(db, f"dm-catch-up:{int(now.timestamp() // CATCH_UP_EVERY.total_seconds())}"):
+            return 0
+        by_sender: "OrderedDict[str, List[ReelItem]]" = OrderedDict()
+        for reel in pending:
+            by_sender.setdefault(reel.sender_id, []).append(reel)
+        messaged = 0
+        for sender_id, reels in by_sender.items():
+            if messaged >= CATCH_UP_USERS_PER_RUN or dm_guard.is_paused():
+                break
+            user = db.get(User, reels[-1].user_id) if reels[-1].user_id else None
+            if send_instagram_dm_sync(sender_id, catch_up_message(user, reels)):
+                for reel in reels:
+                    reel.dm_replied = True
+                db.commit()
+                messaged += 1
+                time.sleep(2)  # gentle pace, so the catch-up itself doesn't look like spam
+        if messaged:
+            print(f"[DM Pause] Caught up with {messaged} people whose replies were held back")
+        return messaged
+    finally:
+        db.close()
 
 
 # --- Background Processing Worker ---
@@ -1354,6 +1438,8 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                     f"👉 Open your Vault:\n{vault_link(user)}"
                 ))
 
+        # Someone is active again: a good moment to send replies Instagram held back
+        background_tasks.add_task(send_missed_replies)
         return Response(content="EVENT_RECEIVED", media_type="text/plain", status_code=200)
     except Exception as e:
         print(f"[Webhook Event Error]: {repr(e)}")

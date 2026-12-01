@@ -60,6 +60,8 @@ _ADDED_COLUMNS = [
     ("reels", "collection_id", "INTEGER"),
     ("users", "last_seen_at", "TIMESTAMP"),
     ("users", "username_lookup_failed_at", "TIMESTAMP"),
+    ("users", "share_tip_sent_at", "TIMESTAMP"),
+    ("reels", "dm_failed_at", "TIMESTAMP"),
     ("reels", "slides", "JSON"),
     ("reels", "shared_media_id", "VARCHAR(20)"),
     ("reels", "caption", "TEXT"),
@@ -86,4 +88,8 @@ def run_migrations():
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
             print(f"[DB Migration] Added {table}.{column}")
         except Exception as e:
-            print(f"[DB Migration] {table}.{column}: {e}")
+            # Two workers start together and race to add the same column: that's fine
+            if "already exists" in str(e).lower() or "duplicate column" in str(e).lower():
+                print(f"[DB Migration] {table}.{column} was added by another worker")
+            else:
+                print(f"[DB Migration] {table}.{column}: {e}")
