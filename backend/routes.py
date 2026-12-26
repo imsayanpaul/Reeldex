@@ -29,7 +29,10 @@ from backend.summarizer import (
     extract_reel_insights, clean_caption, caption_is_useful, has_real_speech, readable_title, CATEGORIES,
 )
 from backend.search import rank_reels_search, ask_reels_ai
-from backend.instagram_bot import send_instagram_dm, send_instagram_dm_sync, parse_webhook_payload, fetch_instagram_username, resolve_shared_post, shared_message_links
+from backend.instagram_bot import (
+    dm_token_ready, send_instagram_dm, send_instagram_dm_sync, parse_webhook_payload,
+    fetch_instagram_username, resolve_shared_post, shared_message_links,
+)
 from backend.auth import (
     read_token, require_user, owned_reels, get_owned_reel, verify_meta_signature, rate_limit, touch_last_seen,
 )
@@ -43,28 +46,31 @@ SHORTCODE_RE = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
 
 
 # --- Helpers ---
-def get_or_create_user(db: Session, auth_token: Optional[str] = None, sender_id: Optional[str] = None, sender_username: Optional[str] = None) -> User:
-    """Finds a user by token or Instagram sender id, or provisions one.
+def instagram_user(db: Session, sender_id: str) -> tuple[User, bool]:
+    """Only the worker that creates the sender should send the first acknowledgement."""
+    existing = db.query(User).filter_by(instagram_sender_id=sender_id)
+    user = existing.first()
+    if user:
+        return user, False
+    user = User(display_name=f"Instagram @{sender_id[-4:]}", instagram_sender_id=sender_id,
+                auth_token=f"rm_{uuid.uuid4().hex}")
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        user = existing.first()
+        if not user:
+            raise
+        return user, False
+    return user, True
 
-    Only /auth/session (web guests) and the Instagram webhook (DM senders) may
-    create accounts; every other endpoint uses `require_user`.
-    """
+
+def get_or_create_user(db: Session, auth_token: Optional[str] = None) -> User:
+    """Find or create a web guest for /auth/session."""
     user = None
     if auth_token:
         user = db.query(User).filter(User.auth_token == auth_token).first()
-
-    if not user and sender_id:
-        user = db.query(User).filter(User.instagram_sender_id == sender_id).first()
-        if not user:
-            user = User(
-                display_name=sender_username or f"Instagram @{sender_id[-4:]}",
-                instagram_sender_id=sender_id,
-                instagram_username=sender_username,
-                auth_token=f"rm_{uuid.uuid4().hex}",
-            )
-            db.add(user)
-            db.commit()
-            db.refresh(user)
 
     if not user:
         user = User(display_name="ReelDex Explorer", auth_token=f"rm_{uuid.uuid4().hex}")
@@ -183,7 +189,7 @@ def already_saved_message(user: Optional[User], reel: ReelItem) -> str:
 
 def reply_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: str, replaced: int = 0):
     """Sends the 'saved to your ReelDex' DM once per reel."""
-    if source != "instagram_dm" or not sender_id or not settings.INSTAGRAM_PAGE_ACCESS_TOKEN or reel.dm_replied:
+    if source != "instagram_dm" or not sender_id or reel.dm_replied:
         return
     user = db.query(User).filter(User.id == reel.user_id).first() if reel.user_id else None
     creator = f" by @{reel.author}" if reel.author else ""
@@ -247,7 +253,7 @@ def reply_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: s
 
 def reply_failed_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: str):
     """Tells the sender when a reel couldn't be saved, so a DM never goes unanswered."""
-    if source != "instagram_dm" or not sender_id or not settings.INSTAGRAM_PAGE_ACCESS_TOKEN or reel.dm_replied:
+    if source != "instagram_dm" or not sender_id or reel.dm_replied:
         return
     try:
         user = db.query(User).filter(User.id == reel.user_id).first() if reel.user_id else None
@@ -271,7 +277,7 @@ def catch_up_message(user: Optional[User], reels: List[ReelItem]) -> str:
     """One DM per person for every reply Instagram held back."""
     saved = [r for r in reels if r.status == "completed"]
     failed = [r for r in reels if r.status == "failed"]
-    lines = ["Sorry for the slow reply! Instagram paused my messages for a while."]
+    lines = ["Sorry for the slow reply!"]
     if saved:
         titles = [f"• {(r.title or 'Instagram reel')[:60]}" for r in saved[:3]]
         more = f"\n…and {len(saved) - 3} more" if len(saved) > 3 else ""
@@ -279,7 +285,10 @@ def catch_up_message(user: Optional[User], reels: List[ReelItem]) -> str:
         lines.append(f"✅ I saved the {len(saved)} {noun} you sent:\n" + "\n".join(titles) + more)
     if failed:
         lines.append(f"😕 {len(failed)} couldn't be saved. You can retry {'it' if len(failed) == 1 else 'them'} in your vault.")
-    lines.append(f"🔗 Open your vault:\n{vault_link(user)}")
+    if len(reels) == 1 and saved:
+        lines.append(f"🔗 Open your reel:\n{vault_link(user, saved[0].id)}")
+    else:
+        lines.append(f"🔗 Open your vault:\n{vault_link(user)}")
     return "\n\n".join(lines)
 
 
@@ -294,7 +303,7 @@ def send_missed_replies() -> int:
     from collections import OrderedDict
     from backend import dm_guard
     from backend.database import SessionLocal
-    if not settings.INSTAGRAM_PAGE_ACCESS_TOKEN or dm_guard.is_paused():
+    if not dm_token_ready() or dm_guard.is_paused():
         return 0
     db = SessionLocal()
     try:
@@ -317,12 +326,13 @@ def send_missed_replies() -> int:
             by_sender.setdefault(reel.sender_id, []).append(reel)
         messaged = 0
         for sender_id, reels in by_sender.items():
-            if messaged >= CATCH_UP_USERS_PER_RUN or dm_guard.is_paused():
+            if messaged >= CATCH_UP_USERS_PER_RUN or not dm_token_ready() or dm_guard.is_paused():
                 break
             user = db.get(User, reels[-1].user_id) if reels[-1].user_id else None
             if send_instagram_dm_sync(sender_id, catch_up_message(user, reels)):
                 for reel in reels:
                     reel.dm_replied = True
+                    reel.dm_failed_at = None
                 db.commit()
                 messaged += 1
                 time.sleep(2)  # gentle pace, so the catch-up itself doesn't look like spam
@@ -1300,6 +1310,14 @@ def claim_message(db: Session, key: Optional[str], window: Optional[datetime.tim
     return True
 
 
+def first_reel_ack(sender_id: str):
+    # A failed acknowledgement must never cancel the background save that follows.
+    try:
+        send_instagram_dm_sync(sender_id, "Got it! I’ll send your ReelDex link here when it’s ready.")
+    except Exception as error:
+        print(f"[Instagram Bot] First reply failed: {type(error).__name__}")
+
+
 @router.post("/webhook/instagram")
 async def receive_instagram_webhook(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """Inbound Instagram DMs: pairing codes and shared reels. Requests must be signed by Meta."""
@@ -1376,7 +1394,9 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                 continue
 
             # 2. User for this sender
-            user = get_or_create_user(db, sender_id=sender_id)
+            user, first_contact = instagram_user(db, sender_id)
+            if first_contact and reel_urls and settings.INSTAGRAM_PAGE_ACCESS_TOKEN:
+                background_tasks.add_task(first_reel_ack, sender_id)
             if not user.instagram_username:
                 background_tasks.add_task(fill_instagram_username, user.id, sender_id)
 
@@ -1405,6 +1425,7 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                         existing.error_message = None
                         existing.created_at = datetime.datetime.utcnow()
                         existing.dm_replied = False  # they sent it again, so they get a fresh reply
+                        existing.dm_failed_at = None
                         if media_id:
                             existing.shared_media_id = media_id
                         db.commit()
@@ -1425,10 +1446,11 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
 
             elif item.get("shared_post"):
                 background_tasks.add_task(send_instagram_dm_sync, sender_id, "Please copy the Instagram post link and send it here so I can read the slides.")
-            elif message_text:
-                lower = message_text.lower()
-                if "http" in lower or "reeldex" in lower or "saved to your" in lower:
-                    continue
+            elif not message_text or "http" in message_text.lower():
+                if first_contact:
+                    background_tasks.add_task(send_instagram_dm_sync, sender_id,
+                                              "Hi! Send an Instagram reel or post link here to save it in ReelDex.")
+            elif first_contact or not any(word in message_text.lower() for word in ("reeldex", "saved to your")):
                 await send_instagram_dm(sender_id, (
                     "👋 Hi! Share or send any Instagram Reel here.\n\n"
                     "✨ ReelDex will automatically:\n"

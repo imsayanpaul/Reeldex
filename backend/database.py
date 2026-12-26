@@ -72,9 +72,17 @@ _ADDED_COLUMNS = [
 
 def run_migrations():
     from sqlalchemy import inspect, text
-    Base.metadata.create_all(bind=engine)
-    inspector = inspect(engine)
     is_postgres = engine.dialect.name == "postgresql"
+    with engine.begin() as conn:
+        if is_postgres:
+            # Serialize the two workers' CREATE TABLE checks. Deny Supabase's API
+            # roles access to the credential table in the same transaction.
+            conn.execute(text("SELECT pg_advisory_xact_lock(73353639)"))
+        new_credentials = is_postgres and not inspect(conn).has_table("instagram_credentials")
+        Base.metadata.create_all(bind=conn)
+        if new_credentials:
+            conn.execute(text("ALTER TABLE instagram_credentials ENABLE ROW LEVEL SECURITY"))
+    inspector = inspect(engine)
     for table, column, col_type in _ADDED_COLUMNS:
         try:
             existing = {c["name"] for c in inspector.get_columns(table)}

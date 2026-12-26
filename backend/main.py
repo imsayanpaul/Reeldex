@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from backend.config import settings
+from backend import instagram_token
 from backend.database import run_migrations
 from backend.routes import router as api_router
 from backend.admin import router as admin_router
@@ -24,11 +25,15 @@ from backend.admin import router as admin_router
 run_migrations()
 
 
-def _catch_up_held_back_replies():
-    """Every 10 minutes, send the DM replies Instagram's spam limit held back (if any)."""
+def _instagram_maintenance():
+    """Check on startup (including cold starts), then while this worker is awake."""
     import time
     from backend.routes import send_missed_replies, CATCH_UP_EVERY
     while True:
+        try:
+            instagram_token.maintain_token()
+        except Exception as error:
+            print(f"[Instagram Token] Maintenance failed: {type(error).__name__}")
         time.sleep(CATCH_UP_EVERY.total_seconds())
         try:
             send_missed_replies()
@@ -38,7 +43,11 @@ def _catch_up_held_back_replies():
 
 if settings.INSTAGRAM_PAGE_ACCESS_TOKEN:
     import threading
-    threading.Thread(target=_catch_up_held_back_replies, name="dm-catch-up", daemon=True).start()
+    try:
+        instagram_token.sync_token()
+    except Exception as error:
+        print(f"[Instagram Token] Startup restore failed: {type(error).__name__}")
+    threading.Thread(target=_instagram_maintenance, name="instagram-maintenance", daemon=True).start()
 
 if not settings.META_APP_SECRET:
     print("[Security] META_APP_SECRET is not set: Instagram webhook signatures are NOT verified. Set it in production.")
@@ -87,6 +96,14 @@ def terms_of_service():
 @app.get("/health")
 def health_check():
     return {"status": "ok", "service": "ReelDex.io Engine"}
+
+
+@app.get("/health/instagram")
+def instagram_health():
+    from fastapi.responses import JSONResponse
+    ready = instagram_token.healthy()
+    return JSONResponse({"ok": ready}, status_code=200 if ready else 503,
+                        headers={"Cache-Control": "no-store"})
 
 # Serve Frontend static build if present
 frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")

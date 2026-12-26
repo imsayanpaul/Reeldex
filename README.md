@@ -225,6 +225,25 @@ pip install -r requirements.txt
 uvicorn backend.main:app --reload --port 8000
 ```
 
+### Instagram token maintenance
+
+Use a long-lived Instagram Login token for the bot with `instagram_business_basic` and
+`instagram_business_manage_messages`. Keep `INSTAGRAM_PAGE_ACCESS_TOKEN` stable across deployments.
+It identifies the renewal chain and protects the refreshed credential in the database.
+All workers restore it at startup. The first renewal is due 25 hours after setup, then
+halfway through each new lifetime, at most 30 days apart. Failed checks retry after
+three hours. A revoked or already expired token needs a new dashboard token and a redeploy.
+See [Meta's token instructions](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login).
+
+The daily Instagram token health workflow wakes the deployed backend and checks
+`/health/instagram`. A 503 means the check is missing, stale or failed, or expiry is close.
+Inspect Render logs for `[Instagram Token]`. The normal `/health` check stays independent.
+Keep the schedule enabled, especially if the service sleeps for long periods.
+
+Instagram initially routes new non-follower conversations to Requests. A successful API
+reply moves the chat to General. New reel senders get a brief acknowledgement before the
+save starts and their personal link when it finishes.
+
 **2. Web app**
 
 ```bash

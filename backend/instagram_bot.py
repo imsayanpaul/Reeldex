@@ -1,8 +1,10 @@
 import re
+import time
 from urllib.parse import quote, urlsplit
 import httpx
 from typing import Optional, List, Dict, Any
 from backend.config import settings
+from backend.instagram_token import current_token, sync_token
 
 # Read lookups (usernames, post links, albums) only go to graph.instagram.com: the bot's
 # token is an Instagram-login token, which graph.facebook.com rejects with a 401 every time.
@@ -18,6 +20,16 @@ def extract_reel_urls_from_text(text: str) -> List[str]:
 # graph.facebook.com (401 "Cannot parse access token").
 SEND_URL = "https://graph.instagram.com/v21.0/me/messages"
 
+# An invalid credential affects every sender. Don't try the entire backlog with it.
+# A worker restart or a replacement token can resume sends immediately.
+_token_backoff = (None, 0.0)
+
+
+def dm_token_ready() -> bool:
+    token = current_token()
+    rejected_token, retry_after = _token_backoff
+    return bool(token) and (token != rejected_token or time.monotonic() >= retry_after)
+
 
 async def send_instagram_dm(recipient_id: str, message_text: str) -> bool:
     """Async wrapper: the send itself is the same as send_instagram_dm_sync."""
@@ -28,12 +40,17 @@ async def send_instagram_dm(recipient_id: str, message_text: str) -> bool:
 def send_instagram_dm_sync(recipient_id: str, message_text: str) -> bool:
     """Sends a DM. False if it didn't go out, including while Instagram has us paused."""
     from backend import dm_guard
-    if not settings.INSTAGRAM_PAGE_ACCESS_TOKEN:
+    global _token_backoff
+    token = current_token()
+    if not token:
+        print("[Instagram Bot] Cannot reply: INSTAGRAM_PAGE_ACCESS_TOKEN is missing")
+        return False
+    if not dm_token_ready():
         return False
     if dm_guard.is_paused():
         print(f"[Instagram Bot] Replies paused (Instagram's spam limit); not sending to {recipient_id}")
         return False
-    headers = {"Authorization": f"Bearer {settings.INSTAGRAM_PAGE_ACCESS_TOKEN}", "Content-Type": "application/json"}
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     payload = {"recipient": {"id": recipient_id}, "message": {"text": message_text}}
     try:
         with httpx.Client() as client:
@@ -45,9 +62,22 @@ def send_instagram_dm_sync(recipient_id: str, message_text: str) -> bool:
         print(f"[Instagram Bot] Sent DM reply to {recipient_id}")
         return True
     try:
-        code = (resp.json().get("error") or {}).get("code")
-    except ValueError:
+        code = int(resp.json()["error"]["code"])
+    except (ValueError, KeyError, TypeError):
         code = None
+    if code == 190:
+        _token_backoff = (token, time.monotonic() + 600)
+        try:
+            sync_token()  # another worker may have just renewed it
+        except Exception as exc:
+            print(f"[Instagram Token] Reload failed: {type(exc).__name__}")
+        if current_token() != token:
+            print("[Instagram Bot] New credential loaded. Queuing missed reply.")
+            return False
+        print(f"[Instagram Bot] Send failed: HTTP {resp.status_code}, Meta error 190. "
+              "Replace INSTAGRAM_PAGE_ACCESS_TOKEN for the Instagram account and redeploy. "
+              "This worker will retry in 10 minutes.")
+        return False
     if code in dm_guard.BLOCK_CODES:
         dm_guard.record_block()
     print(f"[Instagram Bot] Send failed: HTTP {resp.status_code} - {resp.text[:300]}")
@@ -59,9 +89,10 @@ def fetch_instagram_username(sender_id: str) -> Optional[str]:
 
     Webhooks only carry an Instagram-scoped id; the profile lookup turns it into a handle.
     """
-    if not settings.INSTAGRAM_PAGE_ACCESS_TOKEN or not sender_id or not str(sender_id).isdigit():
+    token = current_token()
+    if not token or not sender_id or not str(sender_id).isdigit():
         return None
-    headers = {"Authorization": f"Bearer {settings.INSTAGRAM_PAGE_ACCESS_TOKEN}"}
+    headers = {"Authorization": f"Bearer {token}"}
     with httpx.Client() as client:
         for base in (f"https://{host}/v21.0" for host in LOOKUP_HOSTS):
             try:
@@ -79,7 +110,7 @@ def fetch_instagram_username(sender_id: str) -> Optional[str]:
 
 async def resolve_shared_post(media_id: str) -> Optional[str]:
     """Ask Meta for the permalink when a shared post only supplies a media ID."""
-    token = settings.INSTAGRAM_PAGE_ACCESS_TOKEN
+    token = current_token()
     if not token or not re.fullmatch(r"[0-9]{1,20}", media_id):
         return None
     async with httpx.AsyncClient(timeout=3.0) as client:
@@ -103,7 +134,7 @@ async def resolve_shared_post(media_id: str) -> Optional[str]:
 
 async def shared_message_links(message_id: str) -> List[str]:
     """Recover post links from the message when its webhook contains only a preview."""
-    token = settings.INSTAGRAM_PAGE_ACCESS_TOKEN
+    token = current_token()
     if not token or not isinstance(message_id, str) or not message_id or len(message_id) > 2000:
         return []
     async with httpx.AsyncClient(timeout=3.0) as client:
@@ -160,20 +191,24 @@ def parse_webhook_payload(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                 continue
 
             # CRITICAL: Skip outgoing echo messages sent by our bot
-            if message.get("is_echo") or event.get("is_echo") or event.get("app_id"):
+            if message.get("is_echo") or message.get("is_deleted") or event.get("is_echo") or event.get("app_id"):
                 continue
 
-            sender_id = event.get("sender", {}).get("id") or event.get("sender_id") or "instagram_user"
+            sender_id = str((event.get("sender") or {}).get("id") or event.get("sender_id") or "")
+            if not sender_id.isascii() or not sender_id.isdigit():
+                continue
             
             # CRITICAL: If the sender is our own bot/page account ID, ignore completely!
             if account_id and str(sender_id) == str(account_id):
                 continue
-            text = message.get("text", "")
+            text = message.get("text") or ""
+            if not text.strip() and not message.get("attachments") and not message.get("is_unsupported"):
+                continue
             
             reel_urls = extract_reel_urls_from_text(text)
             
             # Shared attachments (ig_reel, share, video, etc.)
-            attachments = message.get("attachments", [])
+            attachments = message.get("attachments") or []
             shared_post = False
             post_ids = []
             post_previews = {}

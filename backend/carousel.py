@@ -6,7 +6,7 @@ import httpx
 
 from backend.downloader import _instagram_media_host
 from backend.summarizer import extract_reel_insights
-from backend.config import settings
+from backend.instagram_token import current_token
 from backend.instagram_bot import LOOKUP_HOSTS
 
 # A post shared by DM whose link Instagram won't give us is saved under this
@@ -75,7 +75,7 @@ def preview_url(url):
 
 def shared_album_images(media_id):
     """Read album children in order. A partial page set is not a complete album."""
-    token = settings.INSTAGRAM_PAGE_ACCESS_TOKEN
+    token = current_token()
     if not token or not media_id.isascii() or not media_id.isdigit():
         return []
     with httpx.Client(timeout=5) as client:

@@ -1,0 +1,20 @@
+name: Instagram token health
+on:
+  schedule:
+    - cron: '37 12 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.repository == 'imsayanpaul/Reeldex'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Wake Render and verify Instagram renewal
+        run: |
+          # No deployment secrets are needed. Allow time for a cold start and Meta validation.
+          curl --silent --show-error --fail --retry 4 --retry-delay 15 --max-time 50 \
+            --retry-all-errors https://reeldex-api.onrender.com/health/instagram |
+            python -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ok") is True else 1)'

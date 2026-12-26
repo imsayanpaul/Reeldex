@@ -699,6 +699,7 @@ def test_carousel_preview_recovers_permalink_from_dm(client, db, monkeypatch):
         return httpx.Response(200, json={"shares": {"data": [{"link": "https://www.instagram.com/p/CoverTest/"}]}})
 
     original_client = httpx.AsyncClient
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda *_: True)
     monkeypatch.setattr(bot.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: original_client(
         transport=httpx.MockTransport(message_lookup), **kw))
@@ -1156,6 +1157,28 @@ def test_other_send_errors_do_not_pause(db, monkeypatch):
     assert not dm_guard.is_paused()
 
 
+def test_invalid_token_holds_replies_until_replaced_or_rechecked(db, monkeypatch, capsys):
+    import backend.instagram_bot as bot
+    import backend.routes as routes
+    from backend import dm_guard
+    _clear_dm_pause(db)
+    monkeypatch.setattr(bot, "_token_backoff", (None, 0.0))
+    calls = _instagram_answers(monkeypatch, 401, {"error": {"code": 190, "message": "test-token"}})
+    assert not bot.send_instagram_dm_sync("70004", "hi")
+    log = capsys.readouterr().out
+    assert "190" in log and "INSTAGRAM_PAGE_ACCESS_TOKEN" in log and "test-token" not in log
+    assert not dm_guard.is_paused()  # credential failure is separate from error 368
+    assert not bot.send_instagram_dm_sync("70005", "hi")
+    assert routes.send_missed_replies() == 0
+    assert calls == ["graph.instagram.com"]
+    monkeypatch.setattr(bot.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "replacement")
+    assert bot.dm_token_ready()
+    monkeypatch.setattr(bot.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
+    assert not bot.dm_token_ready()
+    monkeypatch.setattr(bot, "_token_backoff", ("test-token", 0.0))
+    assert bot.dm_token_ready()
+
+
 def _held_back(db, sender, user_id, status, title, hours_ago=1):
     import datetime as dt
     when = dt.datetime.utcnow() - dt.timedelta(hours=hours_ago)
@@ -1188,6 +1211,7 @@ def test_held_back_replies_become_one_catch_up_dm_per_person(db, monkeypatch):
     msg = sent[0][1]
     assert "Sorry for the slow reply" in msg and "saved the 2 reels" in msg and "Five AI tools" in msg
     assert "1 couldn't be saved" in msg and "rm_catch_up_owner" in msg
+    assert "new_reel=" not in msg
     db.expire_all()
     assert all(db.get(ReelItem, i).dm_replied for i in ids)
     assert not db.get(ReelItem, too_old).dm_replied  # past Instagram's 24-hour reply window
@@ -1242,3 +1266,32 @@ def test_carousel_link_steps_are_sent_once_per_person(db, monkeypatch):
     assert "Copy link" in sent[0]  # full steps the first time
     assert "Copy link" not in sent[1] and "Send the post link to save every slide" in sent[1]
     assert len(sent[1]) < len(sent[0]) / 2
+
+
+def test_missing_token_queues_reply_and_recovery_links_to_saved_reel(db, monkeypatch):
+    import backend.routes as routes
+    from backend.models import User
+    _clear_dm_pause(db)
+    owner = User(display_name="Recovery", auth_token="rm_recovery", instagram_sender_id="72006")
+    db.add(owner)
+    db.flush()
+    reel = ReelItem(user_id=owner.id, source="instagram_dm", sender_id="72006",
+                    reel_url="https://www.instagram.com/reel/Recovery/", status="completed")
+    db.add(reel)
+    db.commit()
+    monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "")
+    routes.reply_in_dm(db, reel, "72006", "instagram_dm")
+    assert not reel.dm_replied and reel.dm_failed_at is not None
+    assert routes.send_missed_replies() == 0
+
+    sent = []
+    monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "replacement")
+    monkeypatch.setattr(routes, "claim_message", lambda *_: True)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda to, msg: sent.append((to, msg)) or True)
+    routes.send_missed_replies()
+    routes.send_missed_replies()
+    db.expire_all()
+    assert reel.dm_replied and reel.dm_failed_at is None
+    replies = [msg for to, msg in sent if to == "72006"]
+    assert len(replies) == 1 and routes.vault_link(owner, reel.id) in replies[0]

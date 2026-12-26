@@ -129,6 +129,19 @@ class SavedChat(Base):
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
 
+class InstagramCredential(Base):
+    """One encrypted refresh chain per configured Instagram Login token."""
+    __tablename__ = "instagram_credentials"
+
+    seed_id = Column(String(64), primary_key=True)
+    encrypted_token = Column(Text)
+    refresh_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime)
+    next_check = Column(DateTime, nullable=False)
+    last_success = Column(DateTime)
+    failed = Column(Boolean, nullable=False, default=False)
+
+
 class BotSetting(Base):
     """Small shared values every worker must agree on, like Instagram's DM pause."""
     __tablename__ = "bot_settings"
