@@ -77,15 +77,16 @@ export default function App() {
 
   // Celebrate the moment Instagram gets linked
   const linked = vault.session?.is_instagram_linked;
-  const wasLinked = useRef(linked);
+  const wasLinked = useRef(null);
   const { refreshReels } = vault;
   useEffect(() => {
+    if (!vault.ready) return;
     if (linked && wasLinked.current === false) {
       toast.success('Instagram connected. Share a reel to @reeldex.io to try it.');
       refreshReels();
     }
     wasLinked.current = linked;
-  }, [linked, refreshReels]);
+  }, [vault.ready, linked, refreshReels]);
 
   const setView = (view) => {
     if (view === route.view && !route.collectionId && !route.reel) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
@@ -118,7 +119,7 @@ export default function App() {
 
       <main>
         {route.view === 'vault' && showVault && (
-          <VaultView vault={vault} onOpen={openReel} onMove={onMove} onAddToCollection={onAddToCollection} onLink={() => setPairOpen(true)} />
+          <VaultView vault={vault} reelOpen={!!route.reel} onOpen={openReel} onMove={onMove} onAddToCollection={onAddToCollection} onLink={() => setPairOpen(true)} />
         )}
         {route.view === 'collections' && (
           <CollectionsView vault={vault} collectionId={route.collectionId} onOpenCollection={openCollection} onOpen={openReel} onMove={onMove} />

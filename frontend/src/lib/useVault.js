@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from './api';
-import { cachedSession, COLLECTIONS_KEY, REELS_KEY, saveSession, storage } from './session';
+import { cachedSession, COLLECTIONS_KEY, getToken, REELS_KEY, saveSession, storage } from './session';
 import { isPending } from './format';
 import { fetchReel, forgetReels, peekReel } from './reelCache';
 
@@ -14,7 +14,8 @@ export function useVault() {
   const [reels, setReels] = useState(() => storage.json(REELS_KEY, []));
   const [collections, setCollections] = useState(() => storage.json(COLLECTIONS_KEY, []));
   const [categories, setCategories] = useState(['All']);
-  const [loading, setLoading] = useState(reels.length === 0);
+  const [syncState, setSyncState] = useState('loading');
+  const reelRequest = useRef(null);
   const lastReelsJson = useRef('');
   const lastCollectionsJson = useRef('');
 
@@ -34,30 +35,46 @@ export function useVault() {
     });
   }, []);
 
-  // 1. Session: restore (or start a guest session), then load
+  // 1. Returning users can refresh immediately with their saved token.
   useEffect(() => {
     api('/auth/session', { method: 'POST', body: { token: cachedSession().auth_token || null } })
       .then((data) => {
         saveSession(data);
         setSession(data);
       })
-      .catch((err) => toast.error(err.message))
+      .catch((err) => {
+        if (!getToken()) setSyncState('error');
+        toast.error(err.message);
+      })
       .finally(() => setReady(true));
     api('/categories').then((d) => setCategories(d.categories || ['All'])).catch(() => {});
   }, []);
 
-  const refreshReels = useCallback(async () => {
+  const refreshReels = useCallback(async ({ background = false } = {}) => {
+    // Never let an older result overwrite a newer save. A slow request
+    // should be allowed to finish even if another polling tick comes due.
+    if (background && reelRequest.current) return;
+    reelRequest.current?.abort();
+    const request = new AbortController();
+    reelRequest.current = request;
+    const token = getToken();
+    if (!background) setSyncState('loading');
     try {
-      const data = await api('/reels?category=All');
+      const data = await api('/reels?category=All', { signal: request.signal });
+      if (request.signal.aborted || token !== getToken()) return;
+      if (!Array.isArray(data)) throw new Error('Invalid reel list');
       const json = JSON.stringify(data);
       if (json !== lastReelsJson.current) { // skip re-rendering when nothing changed
         lastReelsJson.current = json;
-        putReels(data || []);
+        putReels(data);
       }
+      setSyncState('ready');
     } catch (err) {
+      if (request.signal.aborted || token !== getToken()) return;
       if (err.status === 401) storage.remove('reelmind_token');
+      setSyncState('error');
     } finally {
-      setLoading(false);
+      if (reelRequest.current === request) reelRequest.current = null;
     }
   }, [putReels]);
 
@@ -72,22 +89,30 @@ export function useVault() {
     } catch { /* keep cached */ }
   }, [putCollections]);
 
-  // 2. Polling
-  const hasPending = reels.some(isPending);
+  // 2. Show the refresh on entry and on return, even with cached cards.
   useEffect(() => {
-    if (!ready || !session?.auth_token) return undefined;
+    if (!session?.auth_token) return undefined;
     const load = () => { refreshReels(); refreshCollections(); };
     load();
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') load();
-    }, hasPending ? 3500 : 15000);
     const onVisible = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      clearInterval(timer);
+      reelRequest.current?.abort();
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [ready, session?.auth_token, hasPending, refreshReels, refreshCollections]);
+  }, [session?.auth_token, refreshReels, refreshCollections]);
+
+  // Routine polling stays quiet, including when a reel starts processing.
+  const hasPending = reels.some(isPending);
+  useEffect(() => {
+    if (!session?.auth_token) return undefined;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      refreshReels({ background: true });
+      refreshCollections();
+    }, hasPending ? 3500 : 15000);
+    return () => clearInterval(timer);
+  }, [session?.auth_token, hasPending, refreshReels, refreshCollections]);
 
   // 3. Time spent: one heartbeat a minute while the page is visible (the server ignores extras)
   useEffect(() => {
@@ -217,7 +242,7 @@ export function useVault() {
   }, [reels, collections]);
 
   return {
-    session, ready, reels, collections, categories, loading, stats,
+    session, ready, reels, collections, categories, syncState, stats,
     refreshReels, refreshCollections, refreshSession,
     saveLink, getReel, peekReel, deleteReels, retryReel, moveReel, addToCollection, setCollectionReels,
     createCollection, renameCollection, deleteCollection, translate, generatePairingCode,

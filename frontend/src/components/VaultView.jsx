@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { IgHandle } from './IgHandle';
 import { Bookmark, FolderPlus, LayoutGrid, Layers, Link2, ListChecks, Loader2, Search, Table2, Trash2, Wrench, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { storage } from '../lib/session';
+import { getToken, storage } from '../lib/session';
 import { cleanActions, isInstagramUrl, summaryText } from '../lib/format';
 import { CardSkeleton, ReelCard } from './ReelCard';
 import { ReelTable } from './ReelTable';
@@ -68,8 +68,9 @@ function Stat({ icon: Icon, value, label }) {
   );
 }
 
-export function VaultView({ vault, onOpen, onMove, onAddToCollection, onLink }) {
-  const { reels, loading, stats, session } = vault;
+export function VaultView({ vault, reelOpen, onOpen, onMove, onAddToCollection, onLink }) {
+  const { reels, syncState, stats, session } = vault;
+  const loading = syncState === 'loading';
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [cats, setCats] = useState(() => new Set());
@@ -121,6 +122,22 @@ export function VaultView({ vault, onOpen, onMove, onAddToCollection, onLink }) 
 
   return (
     <>
+      {!reelOpen && syncState !== 'ready' && (
+        <div className="fixed inset-x-0 top-[calc(var(--nav-h)+12px)] z-40 flex justify-center px-3 pointer-events-none">
+          {loading ? (
+            <div role="status" className="inline-flex items-center gap-2.5 rounded-full bg-[var(--blue)] text-white shadow-lg px-4 py-2.5 text-sm font-semibold">
+              <Loader2 size={17} aria-hidden="true" className="motion-safe:animate-spin" />
+              {reels.length ? 'Checking for new reels…' : 'Loading your reels…'}
+            </div>
+          ) : (
+            <div role="alert" className="inline-flex items-center gap-3 rounded-lg bg-[var(--ink-2)] border border-white/20 text-white shadow-lg px-4 py-3 text-sm">
+              <span>{reels.length ? 'Couldn’t refresh. Showing cached reels.' : 'Couldn’t load your reels.'}</span>
+              <button type="button" className="pointer-events-auto shrink-0 rd-btn rd-btn-white rd-btn-sm" onClick={() => getToken() ? vault.refreshReels() : window.location.reload()}>Retry</button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Hero */}
       <section className="rd-ink-grid border-b border-white/10">
         <div className="rd-wrap pt-12 pb-10 md:pt-20 md:pb-16">
@@ -206,7 +223,9 @@ export function VaultView({ vault, onOpen, onMove, onAddToCollection, onLink }) 
             </div>
           )}
 
-          {loading && reels.length === 0 ? (
+          {syncState === 'error' && !reels.length ? (
+            <p className="text-black/70">Your vault couldn’t be loaded. Check your connection and try again.</p>
+          ) : loading && reels.length === 0 ? (
             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 6 }, (_, i) => <CardSkeleton key={i} />)}
             </div>
