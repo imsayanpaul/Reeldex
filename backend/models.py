@@ -1,6 +1,6 @@
 import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime, Float, Boolean, JSON, ForeignKey
-from sqlalchemy.orm import relationship
+from sqlalchemy import Column, Integer, String, Text, DateTime, Float, Boolean, JSON, ForeignKey, LargeBinary
+from sqlalchemy.orm import relationship, deferred, column_property
 from backend.database import Base
 
 class User(Base):
@@ -71,6 +71,9 @@ class ReelItem(Base):
     slides = Column(JSON, nullable=True)  # ordered OCR results for image posts
     shared_media_id = Column(String(20), nullable=True)
     music_tracks = Column(JSON, nullable=True)  # populated only by an owner's explicit lookup
+    # Keep the signatures out of vault queries and API responses.
+    music_fingerprints = deferred(Column(LargeBinary, nullable=True))
+    has_music_fingerprints = column_property(music_fingerprints.expression.is_not(None))
 
     # Metadata & Source
     source = Column(String(50), default="web_ui")  # "web_ui" or "instagram_dm"

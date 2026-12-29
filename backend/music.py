@@ -1,9 +1,14 @@
 """On-demand track identification. Never open a media URL or return audio here."""
 import asyncio
 import io
+import json
 import math
 import re
+import subprocess
+import time
 import wave
+import zlib
+from types import SimpleNamespace
 
 from backend.carousel import instagram_post_data
 
@@ -64,24 +69,72 @@ def windows(pcm):
         yield round(start / RATE), buf.getvalue()
 
 
-async def recognize(pcm):
-    """ShazamIO fingerprints locally and sends the signature for each sample."""
+async def fingerprints(pcm):
+    """Only the local signal processor runs here. It has no HTTP client."""
+    from shazamio_core import Recognizer, SignatureError
+
+    core = Recognizer(segment_duration_seconds=WINDOW)
+    signatures = []
+    for start, clip in windows(pcm):
+        try:
+            result = await core.recognize_bytes(value=clip)
+        except SignatureError:
+            continue
+        song = result.signature
+        signatures.append({"start": start, "uri": song.uri, "samples": song.samples})
+    return signatures
+
+
+def prepare_fingerprints(audio_path):
+    """Run in the transcription worker on its existing temporary file only."""
+    try:
+        decoded = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+             "-i", str(audio_path), "-vn", "-t", "180", "-ac", "1", "-ar", str(RATE),
+             "-f", "s16le", "pipe:1"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15, check=True,
+        )
+        signatures = asyncio.run(fingerprints(decoded.stdout))
+        if signatures:
+            packed = zlib.compress(json.dumps(signatures).encode())
+            if len(packed) <= 96 * 1024:
+                return packed
+    except Exception as exc:
+        # A missing codec or unsupported file must never block the save or DM.
+        print(f"[Music] Could not prepare fingerprints ({type(exc).__name__})")
+    return None
+
+
+async def recognize(signatures):
+    """Only called by the authenticated, user-initiated music endpoint."""
     from aiohttp_retry import ExponentialRetry
     from shazamio import Shazam, HTTPClient
 
+    if not signatures:
+        return []
     tracks = {}
     async with HTTPClient(retry_options=ExponentialRetry(attempts=1)) as client:
         shazam = Shazam(http_client=client)
-        for start, clip in windows(pcm):
+        for entry in signatures:
+            # ShazamIO's native Signature has no Python constructor. Restore its
+            # public fields with a fresh request timestamp, never the save time.
+            signature = SimpleNamespace(
+                timestamp=int(time.time() * 1000), timezone="UTC",
+                signature=SimpleNamespace(uri=entry["uri"], samples=entry["samples"]),
+            )
             try:
-                response = await asyncio.wait_for(shazam.recognize(clip), timeout=5)
+                response = await asyncio.wait_for(shazam.send_recognize_request_v2(sig=signature), timeout=5)
             except Exception:
                 if tracks:
                     break
                 raise
             match = response.get("track") or {}
-            track = _track(match.get("title"), match.get("subtitle"), "shazam", start)
+            track = _track(match.get("title"), match.get("subtitle"), "shazam", entry["start"])
             if track:
                 key = (track["title"].casefold(), track["artist"].casefold())
                 tracks.setdefault(key, track)
     return list(tracks.values())
+
+
+async def recognize_saved(packed):
+    return await recognize(json.loads(zlib.decompress(packed)))

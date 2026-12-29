@@ -26,6 +26,7 @@ export function ReelMusic({ reel, identify }) {
   const [matches, setMatches] = useState([]);
   const picker = useRef(null);
   const tracks = matches.length ? matches : reel.music_tracks || [];
+  const canListen = reel.has_music_fingerprints;
 
   const scan = async (file) => {
     if (busy) return;
@@ -34,9 +35,11 @@ export function ReelMusic({ reel, identify }) {
     try {
       const found = await identify(reel.id, file ? await readClip(file) : undefined);
       if (found.length) setMatches(found);
-      if (!found.length) setMessage(file
-        ? 'No match. Try a section with clearer music.'
-        : 'No song found. Choose a clip where the music is clear.');
+      if (!found.length) {
+        if (file) setMessage('No match. Try a section with clearer music.');
+        else if (canListen) setMessage('No match in the sampled sections. Try a clip where the music is clearer.');
+        else setMessage('No song credit found on Instagram. Choose a clip to check the audio.');
+      }
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -69,11 +72,11 @@ export function ReelMusic({ reel, identify }) {
       )}
       <div className="flex flex-wrap gap-2 mt-3">
         {!tracks.length && (
-          <button type="button" disabled={busy} className="rd-btn rd-btn-blue rd-btn-sm" onClick={() => scan()}>
-            <Music2 size={16} /> Identify music
+          <button type="button" disabled={busy} className={`rd-btn rd-btn-sm ${canListen ? 'rd-btn-blue' : 'rd-btn-line !border-white/25'}`} onClick={() => scan()}>
+            <Music2 size={16} /> {canListen ? 'Identify music' : 'Check Instagram credits'}
           </button>
         )}
-        <button type="button" disabled={busy} className="rd-btn rd-btn-line rd-btn-sm !border-white/25" onClick={() => picker.current?.click()}>
+        <button type="button" disabled={busy} className={`rd-btn rd-btn-sm ${canListen || tracks.length ? 'rd-btn-line !border-white/25' : 'rd-btn-blue'}`} onClick={() => picker.current?.click()}>
           <Upload size={15} /> {tracks.length ? 'Scan another clip' : 'Choose clip'}
         </button>
         <input type="file" hidden accept="audio/*,video/mp4,video/quicktime,video/webm" ref={picker}
@@ -83,11 +86,13 @@ export function ReelMusic({ reel, identify }) {
             if (file) scan(file);
           }} />
       </div>
-      {busy && <div className="flex items-center gap-2 mt-3 text-sm" role="status"><Loader2 size={16} className="motion-safe:animate-spin" /> Identifying music…</div>}
+      {busy && <div className="flex items-center gap-2 mt-3 text-sm" role="status"><Loader2 size={16} className="motion-safe:animate-spin" /> Checking for music…</div>}
       {message && <p className="mt-2 mb-0 text-sm text-white/80">{message}</p>}
       <p className="mt-2 mb-0 text-xs leading-relaxed text-white/55">
-        {!tracks.length && 'Identify music checks Instagram’s credits. '}
-        For background songs, choose a clip you can share. ReelDex processes it temporarily and sends only audio fingerprints to Shazam.
+        {!tracks.length && (canListen
+          ? 'Identify music checks different parts of this reel. '
+          : 'No audio fingerprint was saved for this reel. Choose a clip to identify background music. ')}
+        Only fingerprints go to Shazam. Use clips you can share. ReelDex discards them after lookup.
       </p>
     </div>
   );

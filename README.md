@@ -125,9 +125,11 @@ Music-only and text-on-screen reels are common. A reel counts as having speech o
 
 ### Identify music on demand
 
-On a finished reel, **Identify music** checks Instagram’s song credit. For uncredited music or a song playing behind speech, use **Choose clip** with a file you can share (2 seconds to 3 minutes, up to 40 MB). The browser sends mono audio to ReelDex for temporary processing. ReelDex samples up to six sections and sends only fingerprints to Shazam via [ShazamIO](https://github.com/shazamio/ShazamIO). This unofficial integration requires no paid key and can miss songs or become unavailable.
+During transcription, ReelDex creates non-playable fingerprints locally from up to six sections of the first three minutes of available audio. It stores them with the reel and deletes the temporary audio. Saving or opening a reel never contacts Shazam. Deleting a reel removes its fingerprints.
 
-ReelDex saves matches on the reel so you can search by song or artist. It discards the audio and fingerprints. Saving or opening a reel never starts a music lookup.
+**Identify music** sends only those fingerprints to Shazam via [ShazamIO](https://github.com/shazamio/ShazamIO). If no match comes back, ReelDex checks Instagram’s song credit. This unofficial integration requires no paid key and can miss songs or become unavailable. Saved matches are searchable by song or artist.
+
+Reels without fingerprints, including older saves and copies of those saves, offer **Check Instagram credits**. You can also use **Choose clip** with a file you can share (2 seconds to 3 minutes, up to 40 MB). The browser sends mono audio for temporary processing. ReelDex discards both the clip and its fingerprints after lookup.
 
 ### Feedback, built in
 

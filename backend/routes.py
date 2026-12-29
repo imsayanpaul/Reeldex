@@ -133,6 +133,7 @@ def reel_card(r: ReelItem) -> Dict[str, Any]:
         "error_message": r.error_message,
         "created_at": r.created_at.isoformat() if r.created_at else "",
         "slide_count": len(r.slides or []),
+        "has_music_fingerprints": bool(r.has_music_fingerprints),
         **({"music_tracks": r.music_tracks} if r.music_tracks else {}),
         "has_transcript": bool(t),
         "language": t.language if t else "en",
@@ -490,6 +491,9 @@ def process_reel_pipeline(reel_id: int, reel_url: str, sender_id: Optional[str] 
             print(f"[Global Cache HIT] Reel #{cached_reel.id} -> #{reel.id} (0 tokens)")
             for field in ("title", "author", "thumbnail_url", "duration", "caption", "category", "tags", "action_items"):
                 setattr(reel, field, getattr(cached_reel, field))
+            # Only the reel's own signatures are reusable. Never copy a user's
+            # chosen clip or their saved matches into someone else's vault.
+            reel.music_fingerprints = cached_reel.music_fingerprints
             reel.status = "completed"
             reel.error_message = None
             src = cached_reel.transcript
@@ -570,6 +574,8 @@ def process_reel_pipeline(reel_id: int, reel_url: str, sender_id: Optional[str] 
         t.key_points = insights.get("key_points") or []
         t.segments = segments
         t.language = language
+        if not silent:
+            reel.music_fingerprints = music.prepare_fingerprints(audio_path)
         db.add(t)
         db.commit()
 
@@ -1023,9 +1029,11 @@ async def identify_music(reel_id: int, request: Request, user: User = Depends(re
     reel = get_owned_reel(db, user, reel_id)
     if reel.status != "completed" or reel.slides:
         raise HTTPException(409, "Choose a finished reel to identify music.")
-    if reel.music_tracks and request.headers.get("content-type") != "application/octet-stream":
+    is_clip = request.headers.get("content-type") == "application/octet-stream"
+    if reel.music_tracks and not is_clip:
         return {"music_tracks": reel.music_tracks}
     shortcode = reel.shortcode
+    packed = None if is_clip else reel.music_fingerprints
     db.rollback()  # release the connection during the lookup
 
     pcm = bytearray()
@@ -1033,19 +1041,26 @@ async def identify_music(reel_id: int, request: Request, user: User = Depends(re
         if len(pcm) + len(chunk) > music.MAX_PCM:
             raise HTTPException(413, "Choose up to three minutes of audio.")
         pcm.extend(chunk)
-    if pcm and (request.headers.get("content-type") != "application/octet-stream"
-                or len(pcm) < 4 * music.RATE or len(pcm) % 2):
+    if (pcm or is_clip) and (not is_clip or len(pcm) < 4 * music.RATE or len(pcm) % 2):
         raise HTTPException(400, "Choose a clip with at least two seconds of audio.")
-    if pcm:
+    tracks = []
+    recognition_failed = False
+    if pcm or packed:
         try:
-            tracks = await music.recognize(pcm)
+            if pcm:
+                tracks = await music.recognize(await music.fingerprints(pcm))
+            else:
+                tracks = await music.recognize_saved(packed)
         except Exception:
-            raise HTTPException(503, "Music recognition is unavailable. Please try again later.") from None
-    else:
+            recognition_failed = True
+    if not pcm and not tracks:
         try:
-            tracks = await asyncio.to_thread(music.instagram_credits, shortcode)
+            tracks = await asyncio.wait_for(asyncio.to_thread(music.instagram_credits, shortcode), timeout=10)
         except Exception:
-            raise HTTPException(502, "Instagram’s music credits are unavailable. Try a clip instead.") from None
+            if not packed:
+                raise HTTPException(502, "Instagram’s music credits are unavailable. Try a clip instead.") from None
+    if recognition_failed and not tracks:
+        raise HTTPException(503, "Music recognition is unavailable. Please try again later.")
 
     if tracks:
         reel = get_owned_reel(db, user, reel_id)
