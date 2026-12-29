@@ -50,13 +50,15 @@ export function ReelTable({ reels, counts, cats, onToggleCat, onClearCats, onOpe
       <FilterSidebar counts={counts} cats={cats} onToggleCat={onToggleCat} onClear={onClearCats} />
 
       <div className="flex-1 min-w-0 bg-white rounded-lg border border-[var(--line-light)] overflow-hidden">
-        <table className="w-full border-collapse text-left">
+        {/* Size columns from the available width, even with long titles and handles. */}
+        <table className="w-full table-fixed border-collapse text-left">
           <thead>
             <tr className="border-b-2 border-[var(--ink)]">
-              <th className="rd-label px-4 py-3">Reels</th>
+              {/* Claim the remaining width even when an expanded row spans hidden columns. */}
+              <th className="rd-label w-full px-4 py-3">Reels</th>
               <th className="rd-label px-4 py-3 hidden md:table-cell w-[190px]">Category</th>
               <th className="rd-label px-4 py-3 hidden sm:table-cell w-[110px]">Saved</th>
-              <th className="w-[64px]"><span className="sr-only">Expand</span></th>
+              {!selecting && <th className="relative w-12 sm:w-16"><span className="sr-only">Expand</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -71,7 +73,7 @@ export function ReelTable({ reels, counts, cats, onToggleCat, onClearCats, onOpe
                     className={`border-b border-[var(--line-light)] cursor-pointer transition-colors ${isSel ? 'bg-[var(--blue-soft)]' : 'hover:bg-black/[0.03]'}`}
                     onClick={() => (selecting ? onToggle(r.id) : flip(r.id))}
                   >
-                    <td className="px-4 py-3">
+                    <td className="pl-3 pr-1 sm:px-4 py-3">
                       <div className="flex items-center gap-3 min-w-0">
                         {selecting && (
                           <span className={`w-[20px] h-[20px] rounded-[3px] border-2 flex items-center justify-center shrink-0 ${isSel ? 'bg-[var(--blue)] border-[var(--blue)] text-white' : 'border-black/35'}`}>
@@ -79,8 +81,8 @@ export function ReelTable({ reels, counts, cats, onToggleCat, onClearCats, onOpe
                           </span>
                         )}
                         <Thumb reel={r} style={{ width: 34, height: 44 }} />
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[15px] leading-snug line-clamp-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-[15px] leading-snug line-clamp-2 [overflow-wrap:anywhere]">
                             {pending ? <span className="inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" />{STATUS_LABEL[r.status]}…</span> : r.title}
                           </div>
                           <div className="rd-mono text-black/50 truncate">
@@ -90,20 +92,20 @@ export function ReelTable({ reels, counts, cats, onToggleCat, onClearCats, onOpe
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 hidden md:table-cell"><span className="rd-pill rd-pill-soft">{r.category}</span></td>
+                    <td className="px-4 py-3 hidden md:table-cell"><span className="rd-pill rd-pill-soft max-w-full h-auto min-h-7 whitespace-normal [overflow-wrap:anywhere]">{r.category}</span></td>
                     <td className="px-4 py-3 hidden sm:table-cell rd-mono text-black/60">{formatDate(r.created_at)}</td>
-                    <td className="px-3 py-3 text-right">
-                      {!selecting && (
+                    {!selecting && (
+                      <td className="pr-3 py-3 text-right">
                         <span className="inline-flex items-center justify-center w-8 h-8 rounded-full border-[1.5px] border-[var(--ink)]" aria-label={expanded ? 'Collapse' : 'Expand'}>
                           {expanded ? <Minus size={15} /> : <Plus size={15} />}
                         </span>
-                      )}
-                    </td>
+                      </td>
+                    )}
                   </tr>
                   {expanded && !selecting && (
                     <tr className="border-b border-[var(--line-light)] bg-[#f6f6f4]">
                       <td colSpan={4} className="px-4 py-4">
-                        <div className="flex flex-col gap-3 max-w-[760px]">
+                        <div className="flex flex-col gap-3 max-w-[760px] [overflow-wrap:anywhere]">
                           <p className="m-0 text-[15px] text-black/75">
                             {r.no_speech && !r.from_caption
                               ? NO_SPEECH_LINE
@@ -111,7 +113,7 @@ export function ReelTable({ reels, counts, cats, onToggleCat, onClearCats, onOpe
                           </p>
                           {actions.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
-                              {actions.map((a, i) => <span key={i} className="rd-pill rd-pill-soft">{a.text.length > 48 ? `${a.text.slice(0, 46)}…` : a.text}</span>)}
+                              {actions.map((a, i) => <span key={i} className="rd-pill rd-pill-soft max-w-full h-auto min-h-7 whitespace-normal">{a.text.length > 48 ? `${a.text.slice(0, 46)}…` : a.text}</span>)}
                             </div>
                           )}
                           <div>

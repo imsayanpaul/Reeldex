@@ -67,7 +67,7 @@ export function Nav({ view, onView, session, onLink, onFeedback }) {
           <button
             type="button"
             onClick={onLink}
-            className="flex items-center gap-2 h-10 pl-1 pr-3 rounded border border-white/15 bg-white/[0.04] hover:border-white/35 hover:bg-white/[0.08] text-white cursor-pointer transition-colors max-w-[44vw]"
+            className="flex items-center gap-2 h-10 pl-1 pr-3 rounded border border-white/15 bg-white/[0.04] hover:border-white/35 hover:bg-white/[0.08] text-white cursor-pointer transition-colors min-w-0 max-w-[44vw]"
             title="Instagram connected"
           >
             <span className="relative flex items-center justify-center w-8 h-8 rounded-[3px] bg-[var(--blue)] shrink-0">
