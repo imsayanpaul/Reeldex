@@ -59,8 +59,8 @@ function SaveLinkBar({ onSave }) {
 
 function Stat({ icon: Icon, value, label }) {
   return (
-    <div className="flex items-center gap-4 py-5 px-5 md:px-8 bg-[var(--ink)]">
-      <span className="flex items-center justify-center w-11 h-11 rounded-full border-[1.5px] border-white/80 shrink-0"><Icon size={18} /></span>
+    <div className="flex items-center gap-2 min-[380px]:gap-4 py-5 px-3 min-[380px]:px-5 md:px-8 bg-[var(--ink)]">
+      <span className="flex items-center justify-center w-9 h-9 min-[380px]:w-11 min-[380px]:h-11 rounded-full border-[1.5px] border-white/80 shrink-0"><Icon size={18} /></span>
       <div className="min-w-0">
         <div className="rd-display text-[34px]">{value}</div>
         <div className="rd-mono text-white/55 mt-1">{label}</div>
