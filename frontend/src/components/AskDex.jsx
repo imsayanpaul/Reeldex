@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowUpRight, Bookmark, BookmarkCheck, Check, Copy, Download, History, Loader2, MessageCircle, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Bookmark, BookmarkCheck, Check, ChevronLeft, ChevronRight, Copy, Download, History, Loader2, MessageCircle, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
 import { copyText, downloadFile, fileSafe, formatDate, isInstagramUrl, openInstagramUrl, sanitizeMarkdown, toMarkdown, toWhatsApp } from '../lib/format';
@@ -47,6 +47,77 @@ function CopyButton({ label, icon: Icon, onCopy }) {
   );
 }
 
+function CitationRow({ cites, onOpen }) {
+  const rowRef = useRef(null);
+  const [canBack, setCanBack] = useState(false);
+  const [canForward, setCanForward] = useState(false);
+
+  useEffect(() => {
+    const row = rowRef.current;
+    const update = () => {
+      setCanBack(row.scrollLeft > 1);
+      setCanForward(row.scrollWidth - row.clientWidth - row.scrollLeft > 1);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    row.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer.disconnect();
+      row.removeEventListener('scroll', update);
+    };
+  }, [cites.length]);
+
+  const step = (direction) => {
+    const row = rowRef.current;
+    const [first, second] = row.children;
+    const stride = second ? second.offsetLeft - first.offsetLeft : row.clientWidth;
+    row.scrollBy({ left: direction * stride });
+  };
+
+  const navigate = (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const next = event.key === 'ArrowLeft' ? event.target.previousElementSibling : event.target.nextElementSibling;
+    if (next) {
+      event.preventDefault();
+      next.focus({ preventScroll: true });
+      next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  };
+
+  return (
+    <div className="min-w-0" role="group" aria-label="From your reels">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="rd-label text-white/60">From your reels</div>
+        {(canBack || canForward) && (
+          <div className="flex gap-2">
+            <button type="button" aria-label="Previous reels" className="rd-icon-btn disabled:opacity-35 disabled:cursor-default" disabled={!canBack} onClick={() => step(-1)}><ChevronLeft size={18} /></button>
+            <button type="button" aria-label="Next reels" className="rd-icon-btn disabled:opacity-35 disabled:cursor-default" disabled={!canForward} onClick={() => step(1)}><ChevronRight size={18} /></button>
+          </div>
+        )}
+      </div>
+      <div ref={rowRef} onKeyDown={navigate} className="flex gap-2 overflow-x-auto snap-x snap-mandatory motion-safe:scroll-smooth no-scrollbar pb-1">
+        {cites.map((c, i) => (
+          <button
+            key={`${c.reel_id || c.id}-${i}`}
+            type="button"
+            // Cited reels are finished ones, so their details can load before the click
+            onPointerEnter={() => prefetchReel({ id: c.reel_id || c.id, status: 'completed' })}
+            onPointerDown={() => prefetchReel({ id: c.reel_id || c.id, status: 'completed' })}
+            onClick={() => onOpen(c.reel_id || c.id, c.slide)}
+            className={`rd-card snap-start shrink-0 w-[220px] !min-h-0 !p-3 ${['is-white', 'is-blue', 'is-gray'][i % 3]}`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[14px] font-semibold leading-snug line-clamp-2">{c.title}{c.slide ? ` · Slide ${c.slide}` : ''}</span>
+              <ArrowUpRight size={15} className="shrink-0" />
+            </div>
+            {c.author && <span className="rd-mono opacity-60 mt-2 truncate">@{c.author}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Answer({ msg, question, onOpen, onMore, busy }) {
   const text = sanitizeMarkdown(msg.content);
   const cites = (msg.citations || []).filter((c) => c && (c.reel_id || c.id)).slice(0, 8);
@@ -58,30 +129,7 @@ function Answer({ msg, question, onOpen, onMore, busy }) {
         </Suspense>
       </div>
 
-      {cites.length > 0 && (
-        <div>
-          <div className="rd-label text-white/45 mb-2">From your reels</div>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            {cites.map((c, i) => (
-              <button
-                key={`${c.reel_id || c.id}-${i}`}
-                type="button"
-                // Cited reels are finished ones, so their details can load before the click
-                onPointerEnter={() => prefetchReel({ id: c.reel_id || c.id, status: 'completed' })}
-                onPointerDown={() => prefetchReel({ id: c.reel_id || c.id, status: 'completed' })}
-                onClick={() => onOpen(c.reel_id || c.id, c.slide)}
-                className={`rd-card shrink-0 w-[220px] !min-h-0 !p-3 ${['is-white', 'is-blue', 'is-gray'][i % 3]}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-[14px] font-semibold leading-snug line-clamp-2">{c.title}{c.slide ? ` · Slide ${c.slide}` : ''}</span>
-                  <ArrowUpRight size={15} className="shrink-0" />
-                </div>
-                {c.author && <span className="rd-mono opacity-60 mt-2 truncate">@{c.author}</span>}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {cites.length > 0 && <CitationRow cites={cites} onOpen={onOpen} />}
 
       <div className="flex flex-wrap gap-2">
         <CopyButton label="WhatsApp" icon={MessageCircle} onCopy={() => copyText(toWhatsApp(msg.content))} />
