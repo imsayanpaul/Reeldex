@@ -64,6 +64,7 @@ _ADDED_COLUMNS = [
     ("reels", "dm_failed_at", "TIMESTAMP"),
     ("reels", "slides", "JSON"),
     ("reels", "shared_media_id", "VARCHAR(20)"),
+    ("reels", "music_tracks", "JSON"),
     ("reels", "caption", "TEXT"),
     ("transcripts", "translated_text", "TEXT"),
     ("transcripts", "translated_summary", "TEXT"),

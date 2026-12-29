@@ -120,7 +120,7 @@ def _best_image(item):
     return max(urls, key=lambda c: (c.get("width") or 0) * (c.get("height") or 0))["url"]
 
 
-def _post_from_ytdlp(shortcode):
+def instagram_post_data(shortcode):
     """The post's slides via yt-dlp's logged-out Instagram query.
 
     instaloader's logged-out reads now fail for every post (BadResponseException), but the
@@ -134,6 +134,8 @@ def _post_from_ytdlp(shortcode):
         product = None
 
         def _extract_product(self, product_info, *args, **kwargs):
+            if isinstance(product_info, list) and product_info:
+                product_info = product_info[0]
             if self.product is None and isinstance(product_info, dict):
                 self.product = product_info
             return super()._extract_product(product_info, *args, **kwargs)
@@ -141,7 +143,11 @@ def _post_from_ytdlp(shortcode):
     with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "skip_download": True, "socket_timeout": 20}) as ydl:
         reader = PostData(ydl)
         reader.extract(f"https://www.instagram.com/p/{shortcode}/")
-    return slides_from_post_data(reader.product)
+    return reader.product
+
+
+def _post_from_ytdlp(shortcode):
+    return slides_from_post_data(instagram_post_data(shortcode))
 
 
 def slides_from_post_data(post):

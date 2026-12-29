@@ -70,6 +70,7 @@ class ReelItem(Base):
     
     slides = Column(JSON, nullable=True)  # ordered OCR results for image posts
     shared_media_id = Column(String(20), nullable=True)
+    music_tracks = Column(JSON, nullable=True)  # populated only by an owner's explicit lookup
 
     # Metadata & Source
     source = Column(String(50), default="web_ui")  # "web_ui" or "instagram_dm"

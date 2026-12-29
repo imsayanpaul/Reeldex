@@ -65,7 +65,8 @@ def rank_reels_search(reels_data: List[Dict[str, Any]], query: str, category_fil
 
     scored_results = []
     for r in filtered:
-        title_tokens = tokenize(r.get("title", ""))
+        tracks = " ".join(f"{song['title']} {song['artist']}" for song in r.get("music_tracks", []))
+        title_tokens = tokenize(f"{r.get('title', '')} {tracks}")
         summary_tokens = tokenize(r.get("summary", ""))
         transcript_tokens = tokenize(r.get("full_text", ""))
         tags_tokens = tokenize(" ".join(r.get("tags", [])))

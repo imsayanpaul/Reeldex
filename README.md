@@ -123,6 +123,12 @@ Link your Instagram by sending a one-time code (`MIND-123456`) to `@reeldex.io` 
 
 Music-only and text-on-screen reels are common. A reel counts as having speech only if the transcript has at least five distinct words, so background lyrics or a stray "wow" don't produce a fake summary. Without speech, the summary comes from the creator's caption, and the DM says so.
 
+### Identify music on demand
+
+On a finished reel, **Identify music** checks Instagram’s song credit. For uncredited music or a song playing behind speech, use **Choose clip** with a file you can share (2 seconds to 3 minutes, up to 40 MB). The browser sends mono audio to ReelDex for temporary processing. ReelDex samples up to six sections and sends only fingerprints to Shazam via [ShazamIO](https://github.com/shazamio/ShazamIO). This unofficial integration requires no paid key and can miss songs or become unavailable.
+
+ReelDex saves matches on the reel so you can search by song or artist. It discards the audio and fingerprints. Saving or opening a reel never starts a music lookup.
+
 ### Feedback, built in
 
 A Feedback button in the app sends a category, a rating, a message and an optional contact straight to the database, where the owner reads it in the admin panel.

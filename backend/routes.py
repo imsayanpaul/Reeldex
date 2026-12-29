@@ -37,7 +37,7 @@ from backend.auth import (
     read_token, require_user, owned_reels, get_owned_reel, verify_meta_signature, rate_limit, touch_last_seen,
 )
 from backend.config import settings
-from backend import usage
+from backend import music, usage
 
 router = APIRouter()
 
@@ -133,6 +133,7 @@ def reel_card(r: ReelItem) -> Dict[str, Any]:
         "error_message": r.error_message,
         "created_at": r.created_at.isoformat() if r.created_at else "",
         "slide_count": len(r.slides or []),
+        **({"music_tracks": r.music_tracks} if r.music_tracks else {}),
         "has_transcript": bool(t),
         "language": t.language if t else "en",
         "preview_text": t.full_text[:140] if t and t.full_text else "",
@@ -1012,6 +1013,51 @@ def retry_reel(reel_id: int, background_tasks: BackgroundTasks, user: User = Dep
     url = reel.reel_url or (f"https://www.instagram.com/reel/{reel.shortcode}/" if reel.shortcode else "")
     background_tasks.add_task(process_reel_pipeline, reel.id, url, reel.sender_id, reel.source or "web_ui", reel.user_id)
     return {"success": True, "message": f"Reel #{reel_id} queued for reprocessing", "status": "processing"}
+
+
+@router.post("/reels/{reel_id}/music", dependencies=[Depends(rate_limit("music", 8, 60))])
+async def identify_music(reel_id: int, request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """Explicit lookup only. The optional body is short mono PCM decoded by the browser."""
+    import asyncio
+
+    reel = get_owned_reel(db, user, reel_id)
+    if reel.status != "completed" or reel.slides:
+        raise HTTPException(409, "Choose a finished reel to identify music.")
+    if reel.music_tracks and request.headers.get("content-type") != "application/octet-stream":
+        return {"music_tracks": reel.music_tracks}
+    shortcode = reel.shortcode
+    db.rollback()  # release the connection during the lookup
+
+    pcm = bytearray()
+    async for chunk in request.stream():
+        if len(pcm) + len(chunk) > music.MAX_PCM:
+            raise HTTPException(413, "Choose up to three minutes of audio.")
+        pcm.extend(chunk)
+    if pcm and (request.headers.get("content-type") != "application/octet-stream"
+                or len(pcm) < 4 * music.RATE or len(pcm) % 2):
+        raise HTTPException(400, "Choose a clip with at least two seconds of audio.")
+    if pcm:
+        try:
+            tracks = await music.recognize(pcm)
+        except Exception:
+            raise HTTPException(503, "Music recognition is unavailable. Please try again later.") from None
+    else:
+        try:
+            tracks = await asyncio.to_thread(music.instagram_credits, shortcode)
+        except Exception:
+            raise HTTPException(502, "Instagram’s music credits are unavailable. Try a clip instead.") from None
+
+    if tracks:
+        reel = get_owned_reel(db, user, reel_id)
+        existing = reel.music_tracks or []
+        seen = {(t["title"].casefold(), t["artist"].casefold()) for t in existing}
+        tracks = existing + [t for t in tracks if (t["title"].casefold(), t["artist"].casefold()) not in seen]
+        if len(tracks) > 20:
+            raise HTTPException(409, "This reel already has too many saved tracks.")
+        if tracks != existing:
+            reel.music_tracks = tracks
+            db.commit()
+    return {"music_tracks": tracks}
 
 
 @router.get("/reels/{reel_id}")

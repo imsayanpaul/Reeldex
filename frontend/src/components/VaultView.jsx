@@ -17,6 +17,7 @@ function searchIndex(reels) {
   for (const r of reels) {
     map.set(r.id, [
       r.title, r.author, r.category, summaryText(r.summary), r.preview_text,
+      ...(r.music_tracks || []).map((track) => `${track.title} ${track.artist}`),
       ...(r.tags || []), ...cleanActions(r.action_items).map((a) => a.text), r.collection_name,
     ].filter(Boolean).join(' ').toLowerCase());
   }

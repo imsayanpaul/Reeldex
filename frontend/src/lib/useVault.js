@@ -136,6 +136,16 @@ export function useVault() {
   // Full details come from a cache shared with the cards' prefetch (see reelCache.js)
   const getReel = useCallback((id) => fetchReel(id), []);
 
+  const identifyMusic = useCallback(async (id, clip) => {
+    const token = getToken();
+    const { music_tracks: tracks } = await api(`/reels/${id}/music`, { method: 'POST', body: clip });
+    if (getToken() !== token) throw new Error('Your session changed. Reopen the reel.');
+    if (tracks.length) {
+      putReels((prev) => prev.map((r) => r.id === id ? { ...r, music_tracks: tracks } : r));
+    }
+    return tracks;
+  }, [putReels]);
+
   const deleteReels = useCallback(async (ids) => {
     const set = new Set(ids);
     const before = reels;
@@ -244,7 +254,7 @@ export function useVault() {
   return {
     session, ready, reels, collections, categories, syncState, stats,
     refreshReels, refreshCollections, refreshSession,
-    saveLink, getReel, peekReel, deleteReels, retryReel, moveReel, addToCollection, setCollectionReels,
+    saveLink, getReel, peekReel, identifyMusic, deleteReels, retryReel, moveReel, addToCollection, setCollectionReels,
     createCollection, renameCollection, deleteCollection, translate, generatePairingCode,
   };
 }

@@ -7,6 +7,7 @@ import {
 } from '../lib/format';
 import { ConfirmDialog, useOverlay } from './Dialog';
 import { Thumb } from './ReelCard';
+import { ReelMusic } from './ReelMusic';
 
 const clock = (sec) => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -136,6 +137,9 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
   };
 
   const name = fileSafe(data?.title);
+  const music = data?.status === 'completed' && !data.slide_count && !slides.length
+    ? <ReelMusic reel={data} identify={vault.identifyMusic} />
+    : null;
 
   return (
     <>
@@ -227,17 +231,15 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
                           Nobody really speaks in it, so the summary below comes from the creator’s caption.
                         </p>
                       ) : (
-                        <>
-                          <p className="text-white/75 text-[14px] mt-2 mb-0">
-                            It’s just music or visuals, so there was nothing to summarise.
-                          </p>
-                          <p className="text-white/55 text-[14px] mt-2 mb-0">
-                            ReelDex works best with reels where someone explains something, like tips, tutorials, reviews or recipes.
-                          </p>
-                        </>
+                        <p className="text-white/75 text-[14px] mt-2 mb-0">
+                          It’s just music or visuals, so there was nothing to summarise.
+                        </p>
                       )}
+                      {music}
                     </div>
                   )}
+
+                  {!data.no_speech && music && <div className="mb-6">{music}</div>}
 
                   {canTranslate && (
                     <button type="button" className="rd-btn rd-btn-line rd-btn-sm mt-7" onClick={toggleTranslate} disabled={translating}>
