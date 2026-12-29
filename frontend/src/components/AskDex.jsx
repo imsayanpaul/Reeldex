@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowUpRight, Bookmark, BookmarkCheck, Check, Copy, Download, History, Loader2, MessageCircle, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
@@ -12,6 +11,15 @@ const SUGGESTIONS = [
   'List all key websites and tools mentioned',
   'What are the top health & wellness tips?',
 ];
+
+function PlainAnswer({ children }) {
+  return <div className="whitespace-pre-wrap break-words">{children}</div>;
+}
+
+// Only formatting needs the extra download. The composer, citations and
+// answer text stay usable even on a slow connection or a failed import.
+const loadMarkdown = () => import('react-markdown').catch(() => ({ default: PlainAnswer }));
+const Markdown = lazy(loadMarkdown);
 
 const mdComponents = {
   a: ({ href, children }) => (
@@ -40,11 +48,14 @@ function CopyButton({ label, icon: Icon, onCopy }) {
 }
 
 function Answer({ msg, question, onOpen, onMore, busy }) {
+  const text = sanitizeMarkdown(msg.content);
   const cites = (msg.citations || []).filter((c) => c && (c.reel_id || c.id)).slice(0, 8);
   return (
     <div className="flex flex-col gap-4">
       <div className="rd-prose text-white/90">
-        <ReactMarkdown components={mdComponents}>{sanitizeMarkdown(msg.content)}</ReactMarkdown>
+        <Suspense fallback={<PlainAnswer>{text}</PlainAnswer>}>
+          <Markdown components={mdComponents}>{text}</Markdown>
+        </Suspense>
       </div>
 
       {cites.length > 0 && (
@@ -179,6 +190,7 @@ export default function AskDex({ messages, setMessages, chatId, setChatId, onOpe
   const inputRef = useRef(null);
   const abortRef = useRef(null);
 
+  useEffect(() => { void loadMarkdown(); }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages, busy]);
   useEffect(() => () => abortRef.current?.abort(), []);
 

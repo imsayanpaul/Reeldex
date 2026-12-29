@@ -6,12 +6,11 @@ import { useVault } from './lib/useVault';
 import { Nav, TabBar, VIEWS } from './components/Nav';
 import { VaultView } from './components/VaultView';
 import { CollectionsView } from './components/CollectionsView';
+import AskDex from './components/AskDex';
 import { ReelDetail } from './components/ReelDetail';
 import { CollectionPicker, PairDialog, PromptDialog } from './components/Dialog';
 import { FeedbackDialog } from './components/FeedbackDialog';
 
-// react-markdown only loads when someone opens Ask Dex
-const AskDex = lazy(() => import('./components/AskDex'));
 // Not in the nav: only admins reach it, by going to #/admin
 const AdminView = lazy(() => import('./components/AdminView'));
 
@@ -125,9 +124,7 @@ export default function App() {
           <CollectionsView vault={vault} collectionId={route.collectionId} onOpenCollection={openCollection} onOpen={openReel} onMove={onMove} />
         )}
         {route.view === 'ask' && (
-          <Suspense fallback={<div className="rd-wrap py-20"><Loader2 className="animate-spin text-white/60" /></div>}>
-            <AskDex messages={messages} setMessages={setMessages} chatId={chatId} setChatId={setChatId} onOpen={openReel} reelCount={vault.stats.reels} />
-          </Suspense>
+          <AskDex messages={messages} setMessages={setMessages} chatId={chatId} setChatId={setChatId} onOpen={openReel} reelCount={vault.stats.reels} />
         )}
         {route.view === 'admin' && (
           <Suspense fallback={<div className="rd-wrap py-20"><Loader2 className="animate-spin text-white/60" /></div>}>
