@@ -3,6 +3,8 @@
 const TOKEN_KEY = 'reelmind_token'; // kept from earlier versions so existing sessions survive
 const NAME_KEY = 'reelmind_display_name';
 const LINKED_KEY = 'reelmind_is_linked';
+export const REELS_KEY = 'reelmind_cached_reels';
+export const COLLECTIONS_KEY = 'reelmind_cached_collections';
 
 export const storage = {
   get(key) {
@@ -24,25 +26,35 @@ export const storage = {
   },
 };
 
-let launchParams = null;
+// Replace a DM link with a normal reel route before the first render. Closing
+// the sheet during sign-in must not reopen it when sign-in finishes.
+export function consumeLaunchParams() {
+  const url = new URL(window.location.href);
+  const params = url.searchParams;
+  if (!params.has('token') && !params.has('new_reel')) return;
 
-// Reads ?token= and ?new_reel= once, then cleans them out of the URL
-export function readLaunchParams() {
-  if (launchParams) return launchParams;
-  const params = new URLSearchParams(window.location.search);
-  launchParams = { token: params.get('token'), newReel: params.get('new_reel') };
-  if (launchParams.token) storage.set(TOKEN_KEY, launchParams.token);
-  if (launchParams.token || launchParams.newReel) {
-    params.delete('token');
-    params.delete('new_reel');
-    const query = params.toString();
-    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+  const token = params.get('token');
+  if (token && token !== getToken()) {
+    // Don't preview the previous account's library while the new one loads.
+    storage.remove(REELS_KEY);
+    storage.remove(COLLECTIONS_KEY);
+    storage.remove(NAME_KEY);
+    storage.remove(LINKED_KEY);
+    storage.set(TOKEN_KEY, token);
   }
-  return launchParams;
+  const reel = Number(params.get('new_reel'));
+  if (Number.isSafeInteger(reel) && reel > 0) {
+    const [path, query] = url.hash.split('?');
+    const route = new URLSearchParams(query);
+    route.set('reel', String(reel));
+    url.hash = `${path || '#/vault'}?${route}`;
+  }
+  params.delete('token');
+  params.delete('new_reel');
+  window.history.replaceState(null, '', url);
 }
 
 export function getToken() {
-  readLaunchParams();
   return storage.get(TOKEN_KEY) || '';
 }
 

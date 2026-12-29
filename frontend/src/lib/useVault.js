@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from './api';
-import { cachedSession, readLaunchParams, saveSession, storage } from './session';
+import { cachedSession, COLLECTIONS_KEY, REELS_KEY, saveSession, storage } from './session';
 import { isPending } from './format';
 import { fetchReel, forgetReels, peekReel } from './reelCache';
-
-const REELS_KEY = 'reelmind_cached_reels';
-const COLLECTIONS_KEY = 'reelmind_cached_collections';
 
 // Everything the app knows about the signed-in library, plus the actions on it.
 // Shows the last cached library instantly, then keeps it fresh by polling:
@@ -17,7 +14,7 @@ export function useVault() {
   const [reels, setReels] = useState(() => storage.json(REELS_KEY, []));
   const [collections, setCollections] = useState(() => storage.json(COLLECTIONS_KEY, []));
   const [categories, setCategories] = useState(['All']);
-  const [loading, setLoading] = useState(() => storage.json(REELS_KEY, []).length === 0);
+  const [loading, setLoading] = useState(reels.length === 0);
   const lastReelsJson = useRef('');
   const lastCollectionsJson = useRef('');
 
@@ -39,7 +36,6 @@ export function useVault() {
 
   // 1. Session: restore (or start a guest session), then load
   useEffect(() => {
-    readLaunchParams();
     api('/auth/session', { method: 'POST', body: { token: cachedSession().auth_token || null } })
       .then((data) => {
         saveSession(data);

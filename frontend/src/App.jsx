@@ -1,9 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
 import { useVault } from './lib/useVault';
-import { readLaunchParams } from './lib/session';
 import { Nav, TabBar, VIEWS } from './components/Nav';
 import { VaultView } from './components/VaultView';
 import { CollectionsView } from './components/CollectionsView';
@@ -58,6 +57,8 @@ const loadChatId = () => {
 export default function App() {
   const vault = useVault();
   const [route, go] = useRoute();
+  // On a direct link, paint the sheet before mounting hundreds of cached cards.
+  const showVault = useDeferredValue(true, !route.reel);
   const [messages, setMessages] = useState(loadChat);
   const [chatId, setChatId] = useState(loadChatId); // set once the open chat is saved
   const [pairOpen, setPairOpen] = useState(false);
@@ -74,15 +75,6 @@ export default function App() {
       else sessionStorage.removeItem(CHAT_ID_KEY);
     } catch { /* private mode */ }
   }, [chatId]);
-
-  // A DM magic link can carry ?new_reel=ID: open that reel once we're signed in
-  const launched = useRef(false);
-  useEffect(() => {
-    if (!vault.ready || launched.current) return;
-    launched.current = true;
-    const { newReel } = readLaunchParams();
-    if (newReel && Number(newReel)) go({ ...parseHash(), reel: Number(newReel) }, { replace: true });
-  }, [vault.ready, go]);
 
   // Celebrate the moment Instagram gets linked
   const linked = vault.session?.is_instagram_linked;
@@ -126,7 +118,7 @@ export default function App() {
       <Nav view={route.view} onView={setView} session={vault.session} onLink={() => setPairOpen(true)} onFeedback={() => setFeedbackOpen(true)} />
 
       <main>
-        {route.view === 'vault' && (
+        {route.view === 'vault' && showVault && (
           <VaultView vault={vault} onOpen={openReel} onMove={onMove} onAddToCollection={onAddToCollection} onLink={() => setPairOpen(true)} />
         )}
         {route.view === 'collections' && (

@@ -29,11 +29,41 @@ function Section({ title, children, action }) {
   );
 }
 
+function ReelSkeleton() {
+  return (
+    <div className="px-5 md:px-8 pt-7 pb-16">
+      <div role="status" className="flex items-center gap-2 h-7 mb-5 rd-label text-white/80">
+        <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin text-[#6785ff]" />
+        Loading reel…
+      </div>
+      <div aria-hidden="true">
+        <div className="rd-skeleton h-9 md:h-12 mb-2" />
+        <div className="rd-skeleton h-9 md:h-12 w-3/4" />
+        <div className="flex items-center gap-3 mt-6 mb-7">
+          <div className="rd-skeleton w-10 h-[52px]" />
+          <div className="space-y-2">
+            <div className="rd-skeleton w-32 h-4" />
+            <div className="rd-skeleton w-20 h-3" />
+          </div>
+        </div>
+        <Section title="Summary">
+          <div className="space-y-3">
+            {[96, 90, 98, 64].map((w) => <div key={w} className="rd-skeleton h-4" style={{ width: `${w}%` }} />)}
+          </div>
+        </Section>
+      </div>
+    </div>
+  );
+}
+
 export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
+  // The sheet is already open on arrival. Animate only in-app opens.
+  const [enterAnimation] = useState(vault.ready ? '' : ' animate-none');
   const listReel = vault.reels.find((r) => r.id === reelId);
   // Show what's already on this device at once; the request below refreshes it
   const [reel, setReel] = useState(() => vault.peekReel(reelId));
   const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [translated, setTranslated] = useState(null);
   const [showTranslated, setShowTranslated] = useState(false);
   const [translating, setTranslating] = useState(false);
@@ -46,15 +76,20 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
 
   // Load the full reel; reload when processing finishes
   const status = listReel?.status;
+  // DM and returning users already have a credential. Only a new guest
+  // needs to wait for /auth/session before requesting the reel.
   const { getReel } = vault;
+  const token = vault.session?.auth_token;
+  const canFetch = !!token || vault.ready;
   useEffect(() => {
+    if (!canFetch) return;
     const ctrl = { cancelled: false };
     setError(null);
     getReel(reelId)
       .then((d) => { if (!ctrl.cancelled) setReel(d); })
       .catch((err) => { if (!ctrl.cancelled) setError(err); });
     return () => { ctrl.cancelled = true; };
-  }, [reelId, status, getReel]);
+  }, [reelId, status, getReel, canFetch, token, attempt]);
 
   const data = reel?.id === reelId ? { ...reel, ...(listReel || {}), transcript: reel.transcript } : listReel;
   // The list has the summary but not key points or the transcript: show placeholders until they arrive
@@ -104,8 +139,8 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
 
   return (
     <>
-      <div className="rd-overlay" onClick={onClose} />
-      <aside className="rd-sheet" role="dialog" aria-modal="true" aria-label={data?.title || 'Reel'}>
+      <div className={`rd-overlay${enterAnimation}`} onClick={onClose} />
+      <aside className={`rd-sheet${enterAnimation}`} role="dialog" aria-modal="true" aria-label={data?.title || 'Reel'}>
         {/* Toolbar */}
         <div className="flex items-center gap-2 px-4 md:px-6 h-[60px] shrink-0 border-b border-white/10" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
           <button type="button" className="rd-icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
@@ -124,11 +159,16 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain">
-          {!data ? (
-            <div className="p-8">
-              {error ? <p className="text-white/70">{error.message}</p> : <Loader2 className="animate-spin text-white/60" />}
+          {error && !reel && (
+            <div className="px-5 md:px-8 pt-7">
+              <p role="alert" className="text-white/70 mb-4">{error.message}</p>
+              <button type="button" className="rd-btn rd-btn-white rd-btn-sm" onClick={() => setAttempt((n) => n + 1)}>
+                <RotateCw size={15} /> Try again
+              </button>
             </div>
-          ) : (
+          )}
+          {!data && detailLoading && <ReelSkeleton />}
+          {data && (
             <div className="px-5 md:px-8 pt-7 pb-16">
               <div className="flex flex-wrap items-center gap-2 mb-5">
                 <span className="rd-pill">{data.category}</span>

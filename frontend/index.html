@@ -13,10 +13,24 @@
     <title>ReelDex</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=JetBrains+Mono:wght@400;500&display=swap" />
+    <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=JetBrains+Mono:wght@400;500&display=swap" />
+    <style>
+      html { background: #0a0a0a; }
+      .boot {
+        position: fixed; inset: 0; display: grid; place-content: center;
+        color: white; font: 900 28px/1 system-ui, sans-serif; letter-spacing: -1.5px;
+      }
+      .boot::after {
+        content: ''; margin-top: 12px; height: 3px; background: #1f4bff;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .boot::after { animation: loading 900ms ease-in-out infinite alternate; }
+        @keyframes loading { from { transform: scaleX(.25); } }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" role="status" aria-label="Loading ReelDex">REELDEX</div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
