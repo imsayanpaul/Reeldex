@@ -8,7 +8,7 @@ import random
 import urllib.request
 
 import httpx
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -17,6 +17,8 @@ from sqlalchemy import desc, or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import get_db
+from backend.models import ProductCount
+from backend.passages import search_hits
 from backend.models import ReelItem, Transcript, User, PairingCode, Collection, SavedChat, WebhookEvent, Feedback, ActivityDay
 from backend.downloader import download_audio_from_reel, normalize_instagram_url, extract_shortcode
 from backend.carousel import (
@@ -955,6 +957,30 @@ def get_categories():
     return {"categories": ["All"] + CATEGORIES}
 
 
+class VaultQuery(BaseModel):
+    query: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/reels/search", dependencies=[Depends(rate_limit("vault-search", 90, 60))])
+def search_vault(req: VaultQuery, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    # POST keeps private queries out of URL/access logs. Only return IDs and evidence.
+    rows = owned_reels(db, user).options(
+        joinedload(ReelItem.transcript), joinedload(ReelItem.collection),
+    ).order_by(desc(ReelItem.created_at)).all()
+
+    def documents():
+        for reel in rows:
+            t = reel.transcript
+            yield {"id": reel.id, "title": reel.title, "author": reel.author,
+                   "caption": reel.caption, "slides": reel.slides, "category": reel.category,
+                   "tags": reel.tags, "action_items": reel.action_items, "music_tracks": reel.music_tracks,
+                   "collection_name": reel.collection.name if reel.collection else None,
+                   "full_text": t.full_text if t else "", "segments": t.segments if t else [],
+                   "summary": t.summary if t else ""}
+
+    return search_hits(documents(), req.query)
+
+
 @router.get("/reels")
 def list_reels(
     q: Optional[str] = Query(None, max_length=200),
@@ -1121,6 +1147,24 @@ def delete_reel(reel_id: int, user: User = Depends(require_user), db: Session = 
 HEARTBEAT_SECONDS = 60
 
 
+class Outcome(BaseModel):
+    event: Literal["search", "zero", "opened", "helpful", "unhelpful"]
+
+
+@router.post("/outcome", dependencies=[Depends(rate_limit("outcome", 90, 60))])
+def outcome(req: Outcome, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    today = datetime.datetime.utcnow().date().isoformat()
+    statement = insert(ProductCount).values(day=today, event=req.event, count=1)
+    db.execute(statement.on_conflict_do_update(index_elements=["day", "event"],
+                                              set_={"count": ProductCount.count + 1}))
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/heartbeat", dependencies=[Depends(rate_limit("heartbeat", 6, 60))])
 def heartbeat(user: User = Depends(require_user), db: Session = Depends(get_db)):
     """Adds a minute of active time. The page sends this once a minute while it's visible.
@@ -1283,8 +1327,9 @@ def ask_chat_endpoint(req: AskChatRequest, header_token: Optional[str] = Depends
             "action_items": r.action_items or [],
             "summary": (t.summary if t else "") or "",
             "slides": r.slides or [],
-            # The caption is searchable too: music + text reels often only have content there
-            "full_text": "\n".join(x for x in ((t.full_text if t else ""), clean_caption(r.caption)) if x),
+            "caption": r.caption or "",
+            "segments": t.segments if t else [],
+            "full_text": (t.full_text if t else "") or "",
         })
     history = (req.history or [])[-6:]
     return ask_reels_ai(req.question, reels_context, history=history)

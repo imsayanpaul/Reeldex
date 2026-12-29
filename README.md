@@ -47,6 +47,10 @@ Everyone saves reels: a design tool, a recipe, an interview tip, a workout. Inst
 
 ### Your vault
 
+Returning users see recent saves and can pick up recently opened reels on the same device. The new-saves count compares successful Vault visits in that browser. A failed refresh keeps the last successful list.
+
+Search shows cached results first, then checks the full transcript, captions, slide text, tools, creators, tags and identified music. A highlighted result can open its matching timestamp or slide. Filter by creator, language, collection, category or local save date and sort by relevance or date.
+
 Every saved reel in one place, with search across titles, creators, tools, and anything said in the video. Filter by topic, switch between a card grid and a table with a category sidebar, and watch new reels go from *fetching* to *transcribing* to *done* live.
 
 <p align="center"><img src="docs/screenshots/vault-cards.webp" alt="Vault card grid with topic filters" width="900" /></p>
@@ -76,6 +80,8 @@ Each reel has its own page:
 <p align="center"><img src="docs/screenshots/reel-detail.webp" alt="Reel detail with summary, key points and tools" width="900" /></p>
 
 ### Ask Dex: chat with your saved reels
+
+New answers use numbered sources. ReelDex checks that each supporting excerpt is present in the cited reel before displaying the claim. The accuracy of the creator's advice still needs independent verification. The admin view shows seven days of aggregate search outcomes and useful or unhelpful votes. Those counters contain no user IDs or queries.
 
 Ask questions across your whole library in plain English.
 

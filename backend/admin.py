@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.auth import rate_limit, require_admin
 from backend.database import get_db
+from backend.models import ProductCount
 from backend.models import ActivityDay, AIUsage, Collection, Feedback, ReelItem, SavedChat, User
 
 router = APIRouter()
@@ -161,6 +162,8 @@ def admin_users(background_tasks: BackgroundTasks, admin: User = Depends(require
     failed = sum(u["failed"] for u in users)
     return {
         "generatedAt": _iso(now),
+        "outcomes7d": dict(db.query(ProductCount.event, func.sum(ProductCount.count))
+                           .filter(ProductCount.day >= week_ago).group_by(ProductCount.event).all()),
         "summary": {
             "totalUsers": len(users),
             "linkedInstagram": sum(1 for u in users if u["linked"]),

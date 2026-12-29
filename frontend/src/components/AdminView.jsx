@@ -190,6 +190,15 @@ export default function AdminView() {
           <Stat label="time spent" value={s ? duration(s.activeSeconds) : '…'} hint={s ? `${duration(s.activeSeconds7d)} this week · ${s.usersWithTime ? duration(s.activeSeconds / s.usersWithTime) : '—'} per user` : ''} />
           <Stat label="ai tokens" value={s ? compact(s.totalTokens) : '…'} hint={s ? `${compact(s.tokensLast30Days)} in 30 days · ${minutes(s.audioSeconds)} audio` : ''} />
         </div>
+        {data?.outcomes7d && (
+          <div className="rd-wrap py-4 text-sm flex flex-wrap gap-x-5 gap-y-2 border-t border-white/10">
+            <strong>Last 7 days</strong>
+            <span>{data.outcomes7d.search || 0} searches</span>
+            <span>{data.outcomes7d.zero || 0} with no results</span>
+            <span>{data.outcomes7d.opened || 0} led to a reel</span>
+            <span>Ask Dex · {data.outcomes7d.helpful || 0} helpful / {data.outcomes7d.unhelpful || 0} unhelpful</span>
+          </div>
+        )}
         {data?.byFeature?.length > 0 && (
           <div className="mx-auto max-w-[1280px] px-5 md:px-6 py-3 flex flex-wrap gap-x-6 gap-y-1 border-t border-white/10">
             {data.byFeature.map((f) => (

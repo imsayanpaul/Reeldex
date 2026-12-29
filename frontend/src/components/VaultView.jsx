@@ -1,28 +1,18 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useVaultSearch } from '../lib/useVaultSearch';
+import { defaults, newIds } from '../lib/vaultSearch';
+import { VaultHome, SearchBar } from './VaultHome';
 import { IgHandle } from './IgHandle';
-import { Bookmark, FolderPlus, LayoutGrid, Layers, Link2, ListChecks, Loader2, Search, Table2, Trash2, Wrench, X } from 'lucide-react';
+import { Bookmark, FolderPlus, LayoutGrid, Layers, Link2, ListChecks, Loader2, Table2, Trash2, Wrench, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getToken, storage } from '../lib/session';
-import { cleanActions, isInstagramUrl, summaryText } from '../lib/format';
+import { isInstagramUrl } from '../lib/format';
 import { CardSkeleton, ReelCard } from './ReelCard';
 import { ReelTable } from './ReelTable';
 import { ConfirmDialog } from './Dialog';
 import { InstagramIcon } from './Nav';
 
 const VIEW_KEY = 'reeldex_vault_layout';
-
-// Everything a search can match on, built once per reel list
-function searchIndex(reels) {
-  const map = new Map();
-  for (const r of reels) {
-    map.set(r.id, [
-      r.title, r.author, r.category, summaryText(r.summary), r.preview_text,
-      ...(r.music_tracks || []).map((track) => `${track.title} ${track.artist}`),
-      ...(r.tags || []), ...cleanActions(r.action_items).map((a) => a.text), r.collection_name,
-    ].filter(Boolean).join(' ').toLowerCase());
-  }
-  return map;
-}
 
 function SaveLinkBar({ onSave }) {
   const [url, setUrl] = useState('');
@@ -69,11 +59,13 @@ function Stat({ icon: Icon, value, label }) {
   );
 }
 
-export function VaultView({ vault, reelOpen, onOpen, onMove, onAddToCollection, onLink }) {
+export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToCollection, onLink }) {
   const { reels, syncState, stats, session } = vault;
   const loading = syncState === 'loading';
   const [query, setQuery] = useState('');
-  const deferredQuery = useDeferredValue(query);
+  const [filters, setFilters] = useState(defaults);
+  const fresh = useMemo(() => newIds(reels, visits.previous), [reels, visits.previous]);
+  const returning = reels.length > 0;
   const [cats, setCats] = useState(() => new Set());
   const [layout, setLayoutState] = useState(() => storage.get(VIEW_KEY) || 'cards');
   const [selecting, setSelecting] = useState(false);
@@ -82,16 +74,11 @@ export function VaultView({ vault, reelOpen, onOpen, onMove, onAddToCollection, 
 
   const setLayout = (v) => { setLayoutState(v); storage.set(VIEW_KEY, v); };
 
-  const index = useMemo(() => searchIndex(reels), [reels]);
-
-  const searched = useMemo(() => {
-    const terms = deferredQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.length) return reels;
-    return reels.filter((r) => {
-      const hay = index.get(r.id) || '';
-      return terms.every((t) => hay.includes(t));
-    });
-  }, [reels, index, deferredQuery]);
+  const { filtered: searched, openResult, pending, error, retry } = useVaultSearch(reels, query, filters, fresh, onOpen);
+  const active = Object.keys(defaults).filter(k => filters[k] !== defaults[k]).length + cats.size;
+  const clear = () => { setFilters(defaults); setCats(new Set()); };
+  const search = <SearchBar query={query} change={setQuery} reels={reels} collections={vault.collections}
+    filters={filters} setFilters={setFilters} clear={clear} active={active} />;
 
   const counts = useMemo(() => {
     const m = new Map();
@@ -139,6 +126,14 @@ export function VaultView({ vault, reelOpen, onOpen, onMove, onAddToCollection, 
         </div>
       )}
 
+      {returning ? (
+        <VaultHome vault={vault} fresh={fresh} filters={filters}
+          setFilters={next => { setCats(new Set()); setQuery(''); setFilters(next); }}
+          recent={visits.recent} onOpen={onOpen} saveBar={<SaveLinkBar onSave={vault.saveLink} />}
+          onLink={onLink} browsing={!query && !active && !selecting}>
+          {search}
+        </VaultHome>
+      ) : <>
       {/* Hero */}
       <section className="rd-ink-grid border-b border-white/10">
         <div className="rd-wrap pt-12 pb-10 md:pt-20 md:pb-16">
@@ -170,11 +165,16 @@ export function VaultView({ vault, reelOpen, onOpen, onMove, onAddToCollection, 
         </div>
       </section>
 
+      </>}
+
       {/* Library */}
       <section className="rd-paper min-h-[70vh]">
-        <div className="rd-wrap pt-12 md:pt-16 pb-32">
+        <div className="rd-wrap pt-7 md:pt-10 pb-32">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
-            <h2 className="rd-display text-[clamp(52px,9vw,112px)]">All reels</h2>
+            <h2 className="rd-display text-[clamp(40px,6vw,76px)]">
+              {query ? 'Results' : filters.fresh ? 'New reels' : 'All reels'}
+              {(query || active > 0) && <span className="ml-3 text-[var(--blue)]">{visible.length}</span>}
+            </h2>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex rounded border-[1.5px] border-[var(--ink)] overflow-hidden" role="group" aria-label="Layout">
                 <button type="button" onClick={() => setLayout('cards')} aria-pressed={layout === 'cards'} className={`flex items-center gap-2 px-3 h-10 border-0 cursor-pointer rd-label ${layout === 'cards' ? 'bg-[var(--ink)] text-white' : 'bg-white text-[var(--ink)]'}`}>
@@ -192,23 +192,9 @@ export function VaultView({ vault, reelOpen, onOpen, onMove, onAddToCollection, 
             </div>
           </div>
 
-          <div className="relative mb-4">
-            <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-black/45 pointer-events-none" />
-            <input
-              className="rd-input"
-              style={{ paddingLeft: 46, paddingRight: 46 }}
-              type="search"
-              placeholder="Search titles, creators, tools, anything said in a reel"
-              aria-label="Search reels"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {query && (
-              <button type="button" onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full bg-transparent border-0 cursor-pointer text-black/55 hover:bg-black/5" aria-label="Clear search">
-                <X size={16} />
-              </button>
-            )}
-          </div>
+          {!returning && <div className="mb-4">{search}</div>}
+          {pending && <div role="status" className="flex items-center gap-2 mb-4 text-sm"><Loader2 size={16} className="animate-spin" /> Searching full transcripts and slides…</div>}
+          {error && <div role="alert" className="mb-4 text-sm">Full search unavailable. Showing cached matches. <button className="underline" onClick={retry}>Retry</button></div>}
 
           {/* Category chips (the table view uses the sidebar instead on desktop) */}
           {counts.length > 0 && (
@@ -232,11 +218,11 @@ export function VaultView({ vault, reelOpen, onOpen, onMove, onAddToCollection, 
             </div>
           ) : reels.length === 0 ? (
             <EmptyVault onLink={onLink} linked={session?.is_instagram_linked} />
-          ) : visible.length === 0 ? (
+          ) : visible.length === 0 && pending ? null : visible.length === 0 ? (
             <div className="bg-white rounded-lg border border-[var(--line-light)] p-10 text-center">
-              <div className="rd-display text-[40px]">Nothing found</div>
-              <p className="text-black/60 mt-3 mb-5">No reels match {query ? `“${query}”` : 'these filters'}.</p>
-              <button type="button" className="rd-btn rd-btn-ink" onClick={() => { setQuery(''); setCats(new Set()); }}>Clear search</button>
+              <div className="rd-display text-[40px]">{error ? 'No cached matches' : 'Nothing found'}</div>
+              <p className="text-black/60 mt-3 mb-5 [overflow-wrap:anywhere]">{error ? 'Retry full search to check the rest of your vault.' : <>No reels match {query ? `“${query}”` : 'these filters'}.</>}</p>
+              <button type="button" className="rd-btn rd-btn-ink" onClick={() => { setQuery(''); clear(); }}>Clear search</button>
             </div>
           ) : layout === 'table' ? (
             <ReelTable
@@ -245,7 +231,7 @@ export function VaultView({ vault, reelOpen, onOpen, onMove, onAddToCollection, 
               cats={cats}
               onToggleCat={toggleCat}
               onClearCats={() => setCats(new Set())}
-              onOpen={onOpen}
+              onOpen={openResult}
               selecting={selecting}
               selected={selected}
               onToggle={toggleSelect}
@@ -259,7 +245,7 @@ export function VaultView({ vault, reelOpen, onOpen, onMove, onAddToCollection, 
                   index={i}
                   selecting={selecting}
                   selected={selected.has(r.id)}
-                  onOpen={onOpen}
+                  onOpen={openResult}
                   onToggle={toggleSelect}
                   onMove={onMove}
                   onRetry={vault.retryReel}

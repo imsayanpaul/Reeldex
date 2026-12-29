@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
 import { useVault } from './lib/useVault';
+import { useVisits } from './lib/useVisits';
 import { Nav, TabBar, VIEWS } from './components/Nav';
 import { VaultView } from './components/VaultView';
 import { CollectionsView } from './components/CollectionsView';
@@ -56,6 +57,7 @@ const loadChatId = () => {
 export default function App() {
   const vault = useVault();
   const [route, go] = useRoute();
+  const visits = useVisits(vault, route);
   // On a direct link, paint the sheet before mounting hundreds of cached cards.
   const showVault = useDeferredValue(true, !route.reel);
   const [messages, setMessages] = useState(loadChat);
@@ -94,7 +96,7 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
-  const openReel = useCallback((id, slide = null) => go({ ...parseHash(), reel: id, slide }, { state: { reel: true } }), [go]);
+  const openReel = useCallback((id, slide = null, match = null) => go({ ...parseHash(), reel: id, slide, match }, { state: { reel: true } }), [go]);
   const closeReel = useCallback(() => {
     if (window.history.state?.reel) window.history.back();
     else go({ ...parseHash(), reel: null }, { replace: true });
@@ -119,7 +121,7 @@ export default function App() {
 
       <main>
         {route.view === 'vault' && showVault && (
-          <VaultView vault={vault} reelOpen={!!route.reel} onOpen={openReel} onMove={onMove} onAddToCollection={onAddToCollection} onLink={() => setPairOpen(true)} />
+          <VaultView vault={vault} visits={visits} reelOpen={!!route.reel} onOpen={openReel} onMove={onMove} onAddToCollection={onAddToCollection} onLink={() => setPairOpen(true)} />
         )}
         {route.view === 'collections' && (
           <CollectionsView vault={vault} collectionId={route.collectionId} onOpenCollection={openCollection} onOpen={openReel} onMove={onMove} />
@@ -136,7 +138,7 @@ export default function App() {
 
       <TabBar view={route.view} onView={setView} />
 
-      {route.reel && <ReelDetail key={route.reel} reelId={route.reel} initialSlide={route.slide} vault={vault} onClose={closeReel} onMove={onMove} />}
+      {route.reel && <ReelDetail key={route.reel} reelId={route.reel} match={route.match} initialSlide={route.slide} vault={vault} onClose={closeReel} onMove={onMove} />}
 
       <CollectionPicker
         open={!!move}

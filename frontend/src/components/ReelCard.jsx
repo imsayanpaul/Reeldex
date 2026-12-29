@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { Passage } from './Passage';
 import { AlertTriangle, ArrowUpRight, Check, FolderInput, Loader2, RotateCw } from 'lucide-react';
 import { reelThumb } from '../lib/api';
 import { formatDate, isPending, STATUS_LABEL, summaryText } from '../lib/format';
@@ -59,7 +60,7 @@ function ReelCardBase({ reel, index, selecting, selected, onOpen, onToggle, onMo
       <h3 className="rd-card-title">
         {pending ? 'Transcribing this reel…' : reel.title}
       </h3>
-      {failed ? (
+      {reel.match ? <Passage match={reel.match} /> : failed ? (
         <p className="rd-card-summary mt-2 mb-0 opacity-75">{reel.error_message || 'We couldn’t process this reel.'}</p>
       ) : summary && !pending ? (
         <p className="rd-card-summary mt-2 mb-0 opacity-75">{summary}</p>

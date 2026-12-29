@@ -8,6 +8,7 @@ import {
 import { ConfirmDialog, useOverlay } from './Dialog';
 import { Thumb } from './ReelCard';
 import { ReelMusic } from './ReelMusic';
+import { Highlight } from './Passage';
 
 const clock = (sec) => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -57,7 +58,7 @@ function ReelSkeleton() {
   );
 }
 
-export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
+export function ReelDetail({ reelId, initialSlide, match, vault, onClose, onMove }) {
   // The sheet is already open on arrival. Animate only in-app opens.
   const [enterAnimation] = useState(vault.ready ? '' : ' animate-none');
   const listReel = vault.reels.find((r) => r.id === reelId);
@@ -71,7 +72,7 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showTimes, setShowTimes] = useState(true);
-  const [captionOpen, setCaptionOpen] = useState(false);
+  const [captionOpen, setCaptionOpen] = useState(match?.field === 'caption');
 
   useOverlay(true, onClose);
 
@@ -103,9 +104,12 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
   const steps = actions.filter((a) => a.type === 'step');
   const keyPoints = (t?.key_points || []).map((k) => (typeof k === 'string' ? k : k?.text || k?.point || '')).filter(Boolean);
   const slides = data?.slides || [];
+  const highlights = match?.terms || (match?.text ? [match.text] : []);
   useEffect(() => {
-    if (initialSlide && reel?.slides?.length) document.getElementById(`slide-${initialSlide}`)?.scrollIntoView({ block: "center" });
-  }, [initialSlide, reel]);
+    if (!reel) return;
+    const node = initialSlide ? document.getElementById(`slide-${initialSlide}`) : document.getElementById('matched-passage');
+    if (node) (node.querySelector('mark') || node).scrollIntoView({ block: 'center' });
+  }, [initialSlide, reel, match]);
   const canTranslate = t && !slides.length && !isEnglish(t.language);
   // Saved from a DM preview: Instagram only showed the first slide of the post
   const coverOnly = slides.some(s => s.cover_only);
@@ -309,7 +313,7 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
                       {slides.map(slide => (
                         <section key={slide.number} id={`slide-${slide.number}`} className="mt-5">
                           <h4>Slide {slide.number}</h4>
-                          <p className="whitespace-pre-wrap">{slide.text || ({video: 'Video slide', no_text: 'No text detected', unreadable: 'Could not read this slide'}[slide.status])}</p>
+                          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{slide.text ? <Highlight text={slide.text} terms={slide.number === initialSlide ? highlights : []} /> : ({video: 'Video slide', no_text: 'No text detected', unreadable: 'Could not read this slide'}[slide.status])}</p>
                         </section>
                       ))}
                       {!failed && slides.some(s => s.status === 'unreadable' || s.status === 'no_text') && (
@@ -343,14 +347,14 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
                       {segments.length > 0 && showTimes ? (
                         <div className="flex flex-col gap-2.5">
                           {segments.map((s, i) => (
-                            <p key={i} className="m-0 flex gap-3 text-[15px] leading-relaxed text-white/80">
+                            <p key={i} id={match?.start != null && match.start === s.start ? 'matched-passage' : undefined} className="m-0 flex gap-3 text-[15px] leading-relaxed text-white/80">
                               <span className="rd-mono text-white/40 pt-[3px] w-[38px] shrink-0">{clock(s.start)}</span>
-                              <span>{String(s.text).trim()}</span>
+                              <span className="[overflow-wrap:anywhere]"><Highlight text={String(s.text).trim()} terms={match?.field === 'transcript' ? highlights : []} /></span>
                             </p>
                           ))}
                         </div>
                       ) : (
-                        <p className="m-0 text-[15px] leading-relaxed text-white/80 whitespace-pre-wrap">{fullText}</p>
+                        <p id={match?.field === 'transcript' ? 'matched-passage' : undefined} className="m-0 text-[15px] leading-relaxed text-white/80 whitespace-pre-wrap"><Highlight text={fullText} terms={match?.field === 'transcript' ? highlights : []} /></p>
                       )}
                     </Section>
                   )}
@@ -359,8 +363,9 @@ export function ReelDetail({ reelId, initialSlide, vault, onClose, onMove }) {
                     <Section
                       title="Caption"
                     >
-                      <p className="m-0 text-[15px] leading-relaxed text-white/80 whitespace-pre-wrap">
-                        {linkify(captionOpen || data.caption.length <= CAPTION_PREVIEW ? data.caption : `${data.caption.slice(0, CAPTION_PREVIEW).trimEnd()}…`)}
+                      <p id={match?.field === 'caption' ? 'matched-passage' : undefined} className="m-0 text-[15px] leading-relaxed text-white/80 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {linkify(captionOpen || data.caption.length <= CAPTION_PREVIEW ? data.caption : `${data.caption.slice(0, CAPTION_PREVIEW).trimEnd()}…`,
+                          match?.field === 'caption' ? (text, index) => <Highlight key={'text-' + index} text={text} terms={highlights} /> : undefined)}
                       </p>
                       {data.caption.length > CAPTION_PREVIEW && (
                         <button

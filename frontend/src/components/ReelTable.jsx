@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react';
+import { Passage } from './Passage';
 import { ArrowUpRight, Check, Loader2, Minus, Plus } from 'lucide-react';
 import { cleanActions, formatDate, isPending, STATUS_LABEL, summaryText } from '../lib/format';
 import { NO_SPEECH_LINE, Thumb } from './ReelCard';
@@ -89,6 +90,7 @@ export function ReelTable({ reels, counts, cats, onToggleCat, onClearCats, onOpe
                             {r.author ? `@${r.author}` : r.status === 'failed' ? 'failed' : ''}
                             <span className="md:hidden">{r.author ? ' · ' : ''}{r.category}</span>
                           </div>
+                          {r.match && <Passage match={r.match} />}
                         </div>
                       </div>
                     </td>

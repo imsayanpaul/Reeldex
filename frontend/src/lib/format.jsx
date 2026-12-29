@@ -97,7 +97,7 @@ export function openInstagramUrl(rawUrl, e) {
 const URL_RE = /(https?:\/\/[^\s,)]+|(?:[a-zA-Z0-9-]+\.)+(?:com|dev|ai|io|net|org|app|co|xyz|so|me|tech|site|online|space|store|design|tools|club|live|pro|agency|studio)(?:\/[^\s,)]*)?)/gi;
 
 // Plain text with web addresses turned into links
-export function linkify(text) {
+export function linkify(text, renderText = part => part) {
   const str = summaryText(text);
   if (!str) return '';
   const out = [];
@@ -105,7 +105,7 @@ export function linkify(text) {
   let m;
   URL_RE.lastIndex = 0;
   while ((m = URL_RE.exec(str)) !== null) {
-    if (m.index > last) out.push(str.slice(last, m.index));
+    if (m.index > last) out.push(renderText(str.slice(last, m.index), last));
     const raw = m[1];
     const clean = raw.replace(/[.,;:)]+$/, '');
     const href = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
@@ -118,13 +118,13 @@ export function linkify(text) {
         className="rd-link"
         onClick={(e) => (isInstagramUrl(href) ? openInstagramUrl(href, e) : e.stopPropagation())}
       >
-        {clean}
+        {renderText(clean, m.index)}
       </a>,
     );
     if (raw.length > clean.length) out.push(raw.slice(clean.length));
     last = m.index + raw.length;
   }
-  if (last < str.length) out.push(str.slice(last));
+  if (last < str.length) out.push(renderText(str.slice(last), last));
   return out.length ? out : str;
 }
 

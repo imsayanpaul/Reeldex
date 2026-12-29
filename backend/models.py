@@ -192,6 +192,15 @@ class Feedback(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
 
 
+class ProductCount(Base):
+    """Daily aggregate outcomes only. No user IDs, searches or message text."""
+    __tablename__ = "product_counts"
+
+    day = Column(String(10), primary_key=True)
+    event = Column(String(24), primary_key=True)
+    count = Column(Integer, nullable=False)
+
+
 class ActivityDay(Base):
     """Seconds a user had ReelDex open and visible, per day (from a once-a-minute heartbeat)."""
     __tablename__ = "activity_days"

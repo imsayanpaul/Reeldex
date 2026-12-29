@@ -81,7 +81,10 @@ def run_migrations():
             # roles access to the credential table in the same transaction.
             conn.execute(text("SELECT pg_advisory_xact_lock(73353639)"))
         new_credentials = is_postgres and not inspect(conn).has_table("instagram_credentials")
+        new_counts = is_postgres and not inspect(conn).has_table("product_counts")
         Base.metadata.create_all(bind=conn)
+        if new_counts:
+            conn.execute(text("ALTER TABLE product_counts ENABLE ROW LEVEL SECURITY"))
         if new_credentials:
             conn.execute(text("ALTER TABLE instagram_credentials ENABLE ROW LEVEL SECURITY"))
     inspector = inspect(engine)

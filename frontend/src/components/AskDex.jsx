@@ -5,6 +5,8 @@ import { api } from '../lib/api';
 import { copyText, downloadFile, fileSafe, formatDate, isInstagramUrl, openInstagramUrl, sanitizeMarkdown, toMarkdown, toWhatsApp } from '../lib/format';
 import { Dialog } from './Dialog';
 import { prefetchReel } from '../lib/reelCache';
+import { Passage } from './Passage';
+import { countOutcome } from '../lib/useVaultSearch';
 
 const SUGGESTIONS = [
   'What AI & design tools were mentioned?',
@@ -103,14 +105,15 @@ function CitationRow({ cites, onOpen }) {
             // Cited reels are finished ones, so their details can load before the click
             onPointerEnter={() => prefetchReel({ id: c.reel_id || c.id, status: 'completed' })}
             onPointerDown={() => prefetchReel({ id: c.reel_id || c.id, status: 'completed' })}
-            onClick={() => onOpen(c.reel_id || c.id, c.slide)}
+            onClick={() => onOpen(c.reel_id || c.id, c.slide, c.match)}
             className={`rd-card snap-start shrink-0 w-[220px] !min-h-0 !p-3 ${['is-white', 'is-blue', 'is-gray'][i % 3]}`}
           >
             <div className="flex items-start justify-between gap-2">
-              <span className="text-[14px] font-semibold leading-snug line-clamp-2">{c.title}{c.slide ? ` · Slide ${c.slide}` : ''}</span>
+              <span className="text-[14px] font-semibold leading-snug line-clamp-2">{c.match && `${i + 1}. `}{c.title}{!c.match && c.slide ? ` · Slide ${c.slide}` : ''}</span>
               <ArrowUpRight size={15} className="shrink-0" />
             </div>
-            {c.author && <span className="rd-mono opacity-60 mt-2 truncate">@{c.author}</span>}
+            {c.match && <Passage match={c.match} />}
+            {c.author && <span className="rd-mono opacity-75 mt-2 truncate">@{c.author}</span>}
           </button>
         ))}
       </div>
@@ -119,8 +122,14 @@ function CitationRow({ cites, onOpen }) {
 }
 
 function Answer({ msg, question, onOpen, onMore, busy }) {
+  const [rating, setRating] = useState(null);
+  const rate = async (event) => {
+    setRating('sending');
+    try { await countOutcome(event); setRating(event); }
+    catch { setRating(null); toast.error('Couldn’t save feedback. Please try again.'); }
+  };
   const text = sanitizeMarkdown(msg.content);
-  const cites = (msg.citations || []).filter((c) => c && (c.reel_id || c.id)).slice(0, 8);
+  const cites = (msg.citations || []).filter((c) => c && (c.reel_id || c.id)).slice(0, 30);
   return (
     <div className="flex flex-col gap-4">
       <div className="rd-prose text-white/90">
@@ -130,6 +139,13 @@ function Answer({ msg, question, onOpen, onMore, busy }) {
       </div>
 
       {cites.length > 0 && <CitationRow cites={cites} onOpen={onOpen} />}
+      <div className="flex items-center gap-3 text-sm text-white/70" aria-live="polite">
+        {rating ? (rating === 'sending' ? 'Saving…' : 'Thanks for the feedback.') : <>
+          Was this useful?
+          <button className="underline py-1" onClick={() => rate('helpful')}>Yes</button>
+          <button className="underline py-1" onClick={() => rate('unhelpful')}>No</button>
+        </>}
+      </div>
 
       <div className="flex flex-wrap gap-2">
         <CopyButton label="WhatsApp" icon={MessageCircle} onCopy={() => copyText(toWhatsApp(msg.content))} />
@@ -352,6 +368,7 @@ export default function AskDex({ messages, setMessages, chatId, setChatId, onOpe
           ) : (
             <div key={i} className="border-l-2 border-[var(--blue)] pl-4 md:pl-5">
               <Answer
+                key={m.content}
                 msg={m}
                 question={questionFor(i)}
                 onOpen={onOpen}

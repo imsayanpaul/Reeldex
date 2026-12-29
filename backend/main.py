@@ -81,6 +81,7 @@ app.include_router(admin_router, prefix="/api")
 def privacy_policy():
     return {
         "title": "Privacy Policy for ReelDex",
+        "usage": "This browser remembers recent reel IDs for your account. We count daily search outcomes and answer ratings without storing queries or account IDs in these counters.",
         "description": "ReelDex processes Instagram messages and saves reels, transcripts, and summaries in your vault. We keep non-playable audio fingerprints with supported reels and delete the temporary audio after processing. Only when you request music identification do we send fingerprints to Shazam and save matches with the reel. We do not retain audio or fingerprints from clips you choose for a lookup. We do not sell your information.",
         "contact": "support@reeldex.io"
     }
