@@ -156,6 +156,7 @@ def _metadata(info: Dict[str, Any], shortcode: str, clean_url: str, audio_path: 
         "title": info.get("title") or (info.get("description") or "Instagram Reel")[:60],
         "caption": info.get("description") or "",
         # "channel" is the @handle on Instagram; "uploader" is the display name
+        "author_handle": info.get("channel") or "",
         "author": info.get("channel") or info.get("uploader") or "Instagram User",
         "thumbnail": info.get("thumbnail"),
         "duration": info.get("duration"),

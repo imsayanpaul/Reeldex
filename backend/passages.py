@@ -36,6 +36,7 @@ def _sources(doc):
                 if isinstance(s, dict) and s.get("text"):
                     yield "transcript", s["text"], {"start": s.get("start", 0)}
         yield "transcript", doc.get("full_text"), {}
+    yield "note", doc.get("note"), {}
     yield "caption", doc.get("caption"), {}
     for track in doc.get("music_tracks") or []:
         yield "music", f"{track.get('title', '')} {track.get('artist', '')}", {}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { useLibrary } from './useLibrary';
 import { api } from './api';
 import { cachedSession, COLLECTIONS_KEY, getToken, REELS_KEY, saveSession, storage } from './session';
 import { isPending } from './format';
@@ -12,6 +13,7 @@ export function useVault() {
   const [session, setSession] = useState(cachedSession);
   const [ready, setReady] = useState(false);
   const [reels, setReels] = useState(() => storage.json(REELS_KEY, []));
+  const library = useLibrary(session?.auth_token, reels);
   const [collections, setCollections] = useState(() => storage.json(COLLECTIONS_KEY, []));
   const [categories, setCategories] = useState(['All']);
   const [syncState, setSyncState] = useState('loading');
@@ -252,7 +254,7 @@ export function useVault() {
   }, [reels, collections]);
 
   return {
-    session, ready, reels, collections, categories, syncState, stats,
+    session, ready, reels, library, collections, categories, syncState, stats,
     refreshReels, refreshCollections, refreshSession,
     saveLink, getReel, peekReel, identifyMusic, deleteReels, retryReel, moveReel, addToCollection, setCollectionReels,
     createCollection, renameCollection, deleteCollection, translate, generatePairingCode,

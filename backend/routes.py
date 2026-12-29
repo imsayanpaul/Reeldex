@@ -17,7 +17,7 @@ from sqlalchemy import desc, or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import get_db
-from backend.models import ProductCount
+from backend.models import ProductCount, ReelPersonal, ToolPreference
 from backend.passages import search_hits
 from backend.models import ReelItem, Transcript, User, PairingCode, Collection, SavedChat, WebhookEvent, Feedback, ActivityDay
 from backend.downloader import download_audio_from_reel, normalize_instagram_url, extract_shortcode
@@ -121,6 +121,7 @@ def reel_card(r: ReelItem) -> Dict[str, Any]:
         "shortcode": r.shortcode,
         "title": r.title or (f"Reel {r.shortcode}" if r.shortcode else f"Reel #{r.id}"),
         "author": r.author,
+        "author_handle": r.author_handle,
         "thumbnail_url": thumb_for(r),
         "duration": r.duration,
         "collection_id": r.collection_id,
@@ -427,6 +428,7 @@ def process_reel_pipeline(reel_id: int, reel_url: str, sender_id: Optional[str] 
             if post is not None:
                 images, caption, author = post
                 reel.caption, reel.author, reel.reel_url = caption, author, reel_url
+                reel.author_handle = author or ""
                 reel.status = "downloading"
                 # A cover read earlier from a DM preview is not reused once the full post is readable
                 previous = [s for s in (reel.slides or []) if cover_only or not s.get("cover_only")]
@@ -491,7 +493,7 @@ def process_reel_pipeline(reel_id: int, reel_url: str, sender_id: Optional[str] 
             cached_reel = None
         if cached_reel and cached_reel.transcript and (cached_reel.transcript.full_text or cached_reel.transcript.summary):
             print(f"[Global Cache HIT] Reel #{cached_reel.id} -> #{reel.id} (0 tokens)")
-            for field in ("title", "author", "thumbnail_url", "duration", "caption", "category", "tags", "action_items"):
+            for field in ("title", "author", "author_handle", "thumbnail_url", "duration", "caption", "category", "tags", "action_items"):
                 setattr(reel, field, getattr(cached_reel, field))
             # Only the reel's own signatures are reusable. Never copy a user's
             # chosen clip or their saved matches into someone else's vault.
@@ -524,6 +526,8 @@ def process_reel_pipeline(reel_id: int, reel_url: str, sender_id: Optional[str] 
         title = dl.get("title") or reel.title or f"Reel {reel.shortcode or ''}"
         reel.title = (readable_title(title, reel.caption) or title)[:300]
         reel.author = dl.get("author") or reel.author
+        if "author_handle" in dl:
+            reel.author_handle = dl["author_handle"]
         reel.thumbnail_url = dl.get("thumbnail_url") or dl.get("thumbnail") or (
             f"https://www.instagram.com/p/{reel.shortcode}/media/?size=l" if reel.shortcode else None)
         reel.duration = dl.get("duration")
@@ -784,6 +788,7 @@ def batch_assign_reels(req: BatchAssignRequest, user: User = Depends(require_use
 def _delete_reels(db: Session, ids: List[int]):
     if not ids:
         return
+    db.query(ReelPersonal).filter(ReelPersonal.reel_id.in_(ids)).delete(synchronize_session=False)
     db.query(Transcript).filter(Transcript.reel_id.in_(ids)).delete(synchronize_session=False)
     db.query(ReelItem).filter(ReelItem.id.in_(ids)).delete(synchronize_session=False)
     db.commit()
@@ -807,7 +812,10 @@ def replace_cover_only_copies(db: Session, reel: ReelItem) -> int:
     candidates = db.query(ReelItem).filter(
         ReelItem.id != reel.id, ReelItem.reel_url.like(f"{MEDIA_PREFIX}%"), or_(*owners),
     ).all()
-    copies = [c for c in candidates if caption_matches(c.caption, reel.caption)]
+    # Never silently delete a user's annotated save on a caption match.
+    annotated = {rid for rid, in db.query(ReelPersonal.reel_id).filter(
+        ReelPersonal.reel_id.in_([c.id for c in candidates]))} if candidates else set()
+    copies = [c for c in candidates if c.id not in annotated and caption_matches(c.caption, reel.caption)]
     if not copies:
         return 0
     if not reel.collection_id:
@@ -962,16 +970,19 @@ class VaultQuery(BaseModel):
 
 
 @router.post("/reels/search", dependencies=[Depends(rate_limit("vault-search", 90, 60))])
-def search_vault(req: VaultQuery, user: User = Depends(require_user), db: Session = Depends(get_db)):
+def search_vault(req: VaultQuery, response: Response, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
     # POST keeps private queries out of URL/access logs. Only return IDs and evidence.
     rows = owned_reels(db, user).options(
         joinedload(ReelItem.transcript), joinedload(ReelItem.collection),
     ).order_by(desc(ReelItem.created_at)).all()
 
+    notes = dict(db.query(ReelPersonal.reel_id, ReelPersonal.note).filter_by(user_id=user.id).all())
+
     def documents():
         for reel in rows:
             t = reel.transcript
-            yield {"id": reel.id, "title": reel.title, "author": reel.author,
+            yield {"id": reel.id, "title": reel.title, "author": reel.author, "note": notes.get(reel.id),
                    "caption": reel.caption, "slides": reel.slides, "category": reel.category,
                    "tags": reel.tags, "action_items": reel.action_items, "music_tracks": reel.music_tracks,
                    "collection_name": reel.collection.name if reel.collection else None,
@@ -1482,6 +1493,17 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                     target_user = p_code.user
                     for old_u in db.query(User).filter(User.instagram_sender_id == sender_id, User.id != target_user.id).all():
                         db.query(ReelItem).filter(ReelItem.user_id == old_u.id).update({"user_id": target_user.id})
+                        for row in db.query(ReelPersonal).filter_by(user_id=old_u.id):
+                            if not db.get(ReelPersonal, (target_user.id, row.reel_id)):
+                                row.user_id = target_user.id
+                        for pref in db.query(ToolPreference).filter_by(user_id=old_u.id):
+                            existing = db.get(ToolPreference, (target_user.id, pref.tool_key))
+                            if existing:
+                                existing.favourite |= pref.favourite
+                                existing.tried |= pref.tried
+                                db.delete(pref)
+                            else:
+                                pref.user_id = target_user.id
                         old_u.instagram_sender_id = None
                     db.commit()
                     db.query(ReelItem).filter(ReelItem.sender_id == sender_id).update({"user_id": target_user.id})

@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
 import { Passage } from './Passage';
+import { ReelStar } from './PersonalControls';
 import { ArrowUpRight, Check, Loader2, Minus, Plus } from 'lucide-react';
 import { cleanActions, formatDate, isPending, STATUS_LABEL, summaryText } from '../lib/format';
 import { NO_SPEECH_LINE, Thumb } from './ReelCard';
@@ -38,7 +39,7 @@ function FilterSidebar({ counts, cats, onToggleCat, onClear }) {
   );
 }
 
-export function ReelTable({ reels, counts, cats, onToggleCat, onClearCats, onOpen, selecting, selected, onToggle }) {
+export function ReelTable({ reels, library, counts, cats, onToggleCat, onClearCats, onOpen, selecting, selected, onToggle }) {
   const [open, setOpen] = useState(() => new Set());
   const flip = (id) => setOpen((prev) => {
     const next = new Set(prev);
@@ -92,6 +93,7 @@ export function ReelTable({ reels, counts, cats, onToggleCat, onClearCats, onOpe
                           </div>
                           {r.match && <Passage match={r.match} />}
                         </div>
+                        {!selecting && <ReelStar id={r.id} library={library} />}
                       </div>
                     </td>
                     <td className="px-4 py-3 hidden md:table-cell"><span className="rd-pill rd-pill-soft max-w-full h-auto min-h-7 whitespace-normal [overflow-wrap:anywhere]">{r.category}</span></td>

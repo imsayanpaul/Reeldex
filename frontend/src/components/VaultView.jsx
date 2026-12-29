@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useVaultSearch } from '../lib/useVaultSearch';
 import { defaults, newIds } from '../lib/vaultSearch';
+import { Directory, VaultTabs } from './Directory';
+import { LibraryStatus } from './PersonalControls';
 import { VaultHome, SearchBar } from './VaultHome';
 import { IgHandle } from './IgHandle';
 import { Bookmark, FolderPlus, LayoutGrid, Layers, Link2, ListChecks, Loader2, Table2, Trash2, Wrench, X } from 'lucide-react';
@@ -60,7 +62,11 @@ function Stat({ icon: Icon, value, label }) {
 }
 
 export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToCollection, onLink }) {
-  const { reels, syncState, stats, session } = vault;
+  const { reels, syncState, stats, session, library } = vault;
+  const [view, setView] = useState('Reels');
+  const [directoryQuery, setDirectoryQuery] = useState('');
+  const directory = reels.length > 0 && view !== 'Reels';
+  const annotated = useMemo(() => reels.map(r => ({ ...r, personal: library.reels?.[r.id] })), [reels, library.reels]);
   const loading = syncState === 'loading';
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(defaults);
@@ -74,7 +80,7 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
 
   const setLayout = (v) => { setLayoutState(v); storage.set(VIEW_KEY, v); };
 
-  const { filtered: searched, openResult, pending, error, retry } = useVaultSearch(reels, query, filters, fresh, onOpen);
+  const { filtered: searched, openResult, pending, error, retry } = useVaultSearch(annotated, directory ? '' : query, filters, fresh, onOpen);
   const active = Object.keys(defaults).filter(k => filters[k] !== defaults[k]).length + cats.size;
   const clear = () => { setFilters(defaults); setCats(new Set()); };
   const search = <SearchBar query={query} change={setQuery} reels={reels} collections={vault.collections}
@@ -127,11 +133,18 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
       )}
 
       {returning ? (
-        <VaultHome vault={vault} fresh={fresh} filters={filters}
+        <VaultHome vault={vault} fresh={directory ? new Set() : fresh} filters={filters}
           setFilters={next => { setCats(new Set()); setQuery(''); setFilters(next); }}
           recent={visits.recent} onOpen={onOpen} saveBar={<SaveLinkBar onSave={vault.saveLink} />}
-          onLink={onLink} browsing={!query && !active && !selecting}>
-          {search}
+          onLink={onLink} browsing={!directory && !query && !active && !selecting}>
+          <VaultTabs view={view} change={tab => {
+            exitSelect();
+            setDirectoryQuery('');
+            setView(tab);
+          }} />
+          {directory ? <input type="search" className="rd-input text-black" placeholder={'Search ' + view.toLowerCase()}
+            aria-label={'Search ' + view.toLowerCase()} value={directoryQuery} onChange={e => setDirectoryQuery(e.target.value)} /> :
+            <>{search}<LibraryStatus library={library} /></>}
         </VaultHome>
       ) : <>
       {/* Hero */}
@@ -168,11 +181,20 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
       </>}
 
       {/* Library */}
+      {directory ? <Directory key={view} view={view} vault={vault} query={directoryQuery} open={onOpen}
+        showCreator={creator => {
+          setCats(new Set());
+          setFilters({ ...defaults, creator });
+          setQuery('');
+          setView('Reels');
+          window.scrollTo(0, 0);
+        }} /> :
       <section className="rd-paper min-h-[70vh]">
         <div className="rd-wrap pt-7 md:pt-10 pb-32">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
             <h2 className="rd-display text-[clamp(40px,6vw,76px)]">
-              {query ? 'Results' : filters.fresh ? 'New reels' : 'All reels'}
+              {query ? 'Results' : filters.fresh ? 'New reels' : filters.favourites ? 'Favourites' :
+                filters.unfinished ? 'Unfinished' : filters.notes ? 'With notes' : 'All reels'}
               {(query || active > 0) && <span className="ml-3 text-[var(--blue)]">{visible.length}</span>}
             </h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -218,7 +240,8 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
             </div>
           ) : reels.length === 0 ? (
             <EmptyVault onLink={onLink} linked={session?.is_instagram_linked} />
-          ) : visible.length === 0 && pending ? null : visible.length === 0 ? (
+          ) : !library.ready && (filters.favourites || filters.unfinished || filters.notes) ? <LibraryStatus library={library} />
+            : visible.length === 0 && pending ? null : visible.length === 0 ? (
             <div className="bg-white rounded-lg border border-[var(--line-light)] p-10 text-center">
               <div className="rd-display text-[40px]">{error ? 'No cached matches' : 'Nothing found'}</div>
               <p className="text-black/60 mt-3 mb-5 [overflow-wrap:anywhere]">{error ? 'Retry full search to check the rest of your vault.' : <>No reels match {query ? `“${query}”` : 'these filters'}.</>}</p>
@@ -227,6 +250,7 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
           ) : layout === 'table' ? (
             <ReelTable
               reels={visible}
+              library={library}
               counts={counts}
               cats={cats}
               onToggleCat={toggleCat}
@@ -242,6 +266,7 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
                 <ReelCard
                   key={r.id}
                   reel={r}
+                  library={library}
                   index={i}
                   selecting={selecting}
                   selected={selected.has(r.id)}
@@ -254,7 +279,7 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
             </div>
           )}
         </div>
-      </section>
+      </section>}
 
       {/* Manage bar */}
       {selecting && (
@@ -283,7 +308,7 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         title={`Delete ${selected.size} reel${selected.size === 1 ? '' : 's'}?`}
-        body="Their transcripts and summaries are removed from your vault. This can’t be undone."
+        body="Their notes, saved steps, transcripts and summaries will be removed. This can’t be undone."
         onConfirm={async () => { await vault.deleteReels([...selected]); exitSelect(); }}
       />
     </>

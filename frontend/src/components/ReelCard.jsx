@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
 import { Passage } from './Passage';
+import { ReelStar } from './PersonalControls';
 import { AlertTriangle, ArrowUpRight, Check, FolderInput, Loader2, RotateCw } from 'lucide-react';
 import { reelThumb } from '../lib/api';
 import { formatDate, isPending, STATUS_LABEL, summaryText } from '../lib/format';
@@ -19,7 +20,7 @@ export function Thumb({ reel, className = 'rd-thumb', style }) {
   );
 }
 
-function ReelCardBase({ reel, index, selecting, selected, onOpen, onToggle, onMove, onRetry }) {
+function ReelCardBase({ reel, library, index, selecting, selected, onOpen, onToggle, onMove, onRetry }) {
   const pending = isPending(reel);
   const failed = reel.status === 'failed';
   const tone = failed ? 'is-gray' : TONES[index % TONES.length];
@@ -39,7 +40,7 @@ function ReelCardBase({ reel, index, selecting, selected, onOpen, onToggle, onMo
       onPointerEnter={() => prefetchReel(reel)}
       onPointerDown={() => prefetchReel(reel)}
       onFocus={() => prefetchReel(reel)}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } }}
+      onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } }}
       className={`rd-card ${tone}${selected ? ' is-selected' : ''}${pending ? ' is-pending' : ''}`}
     >
       <div className="flex items-start justify-between gap-3 mb-5">
@@ -53,7 +54,10 @@ function ReelCardBase({ reel, index, selecting, selected, onOpen, onToggle, onMo
         {selecting ? (
           <span className="rd-check" aria-hidden="true">{selected && <Check size={16} strokeWidth={3} />}</span>
         ) : (
-          <span className="rd-arrow" aria-hidden="true"><ArrowUpRight size={16} /></span>
+          <span className="flex items-center gap-1 shrink-0">
+            <ReelStar library={library} id={reel.id} />
+            <span className="rd-arrow" aria-hidden="true"><ArrowUpRight size={16} /></span>
+          </span>
         )}
       </div>
 
@@ -69,6 +73,9 @@ function ReelCardBase({ reel, index, selecting, selected, onOpen, onToggle, onMo
       <div className="mt-auto pt-5 flex items-end gap-3">
         <Thumb reel={reel} />
         <div className="min-w-0 flex-1 rd-card-meta">
+          {reel.personal?.steps.length > 0 && <div className="rd-mono truncate">
+            {reel.personal.steps.filter(s => s.done).length}/{reel.personal.steps.length} steps done
+          </div>}
           {reel.author && <div className="text-[13px] font-semibold truncate">@{reel.author}</div>}
           <div className="rd-mono truncate">
             {formatDate(reel.created_at)}{reel.no_speech ? ' · no talking' : reel.audio_missing ? ' · no audio' : ''}{reel.collection_name ? ` · ${reel.collection_name}` : ''}

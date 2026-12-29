@@ -165,7 +165,7 @@ You MUST output ONLY a valid JSON object matching this exact schema:
   "category": "Choose exactly ONE from: [Tech & AI, Career & Business, Finance & Investing, Productivity & Mindset, Fitness & Health, Recipes & Food, Learning & Books, Design & Creativity, Entertainment & Humor, General Knowledge]",
   "tags": ["#tag1", "#tag2", "#tag3"],
   "action_items": [
-    {{"type": "tool", "text": "Name of tool/app mentioned if any"}},
+    {{"type": "tool", "text": "Exact tool or app name only", "purpose": "Short use described in the reel, or empty if unspecified"}},
     {{"type": "promo_code", "text": "Discount code / coupon if mentioned"}},
     {{"type": "step", "text": "Key rule, step or action to take"}}
   ]

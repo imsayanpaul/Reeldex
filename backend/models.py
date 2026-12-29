@@ -64,6 +64,7 @@ class ReelItem(Base):
     shortcode = Column(String(100), index=True)
     title = Column(String(300), nullable=True)
     author = Column(String(100), nullable=True)
+    author_handle = Column(String(100), nullable=True)  # null on legacy rows, empty if display name only
     thumbnail_url = Column(String(1000), nullable=True)
     duration = Column(Float, nullable=True)
     caption = Column(Text, nullable=True)  # the creator's Instagram caption
@@ -190,6 +191,26 @@ class Feedback(Base):
     contact = Column(String(200), nullable=True)  # optional email or Instagram handle for a reply
     page = Column(String(40), nullable=True)  # which screen it was sent from
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+class ReelPersonal(Base):
+    """Account-owned annotations. Excluded from reel cache copies and AI prompts."""
+    __tablename__ = "reel_personal"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    reel_id = Column(Integer, ForeignKey("reels.id", ondelete="CASCADE"), primary_key=True)
+    favourite = Column(Boolean, nullable=False, default=False)
+    note = Column(Text, nullable=False, default="")
+    steps = Column(JSON, nullable=False, default=dict)
+
+
+class ToolPreference(Base):
+    __tablename__ = "tool_preferences"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    tool_key = Column(String(200), primary_key=True)
+    favourite = Column(Boolean, nullable=False, default=False)
+    tried = Column(Boolean, nullable=False, default=False)
 
 
 class ProductCount(Base):

@@ -20,15 +20,18 @@ export function actionText(item) {
     return s;
   }
   if (typeof item === 'object') {
-    const text = item.text || item.name || item.value || item.title || item.action || item.item || item.tool || item.code || '';
+    const text = item.text || item.name || item.value || item.title || item.action || item.item || item.tool || item.code || item.url || '';
     return typeof text === 'string' ? text.trim() : '';
   }
   return String(item).trim();
 }
 
 export function actionType(item) {
+  if (typeof item === 'string' && item.trim().startsWith('{')) {
+    try { return actionType(JSON.parse(item)); } catch { return 'step'; }
+  }
   const t = typeof item === 'object' && item ? String(item.type || '').toLowerCase() : '';
-  if (t.includes('tool') || t.includes('link') || t.includes('website')) return 'tool';
+  if (t === 'app' || t.includes('tool') || t.includes('link') || t.includes('website')) return 'tool';
   if (t.includes('promo') || t.includes('code')) return 'code';
   return 'step';
 }

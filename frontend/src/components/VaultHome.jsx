@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, Bookmark, Check, Clock3, Search, SlidersHorizontal, X } from 'lucide-react';
-import { defaults } from '../lib/vaultSearch';
+import { creatorHandle, defaults } from '../lib/vaultSearch';
 import { Thumb } from './ReelCard';
 import { formatDate } from '../lib/format';
 
@@ -23,7 +23,7 @@ export function SearchBar({ query, change, reels, collections, filters, setFilte
     const values = key => [...new Set(reels.map(r => r[key]).filter(Boolean))].sort();
     const display = Intl.DisplayNames && new Intl.DisplayNames(['en'], { type: 'language' });
     return {
-      creator: values('author').map(v => [v, '@' + v]),
+      creator: [...new Set(reels.map(creatorHandle).filter(Boolean))].sort().map(v => [v, '@' + v]),
       language: values('language').map(v => [v, v === 'no-audio' ? 'No audio' : v === 'und' ? 'Unknown' : /^[a-z]{2,3}$/i.test(v) ? display?.of(v) || v : v]),
     };
   }, [reels]);
@@ -34,7 +34,7 @@ export function SearchBar({ query, change, reels, collections, filters, setFilte
         <div className="relative flex-1 min-w-0">
           <Search size={19} className="absolute left-4 top-1/2 -translate-y-1/2 text-black/50 pointer-events-none" />
           <input className="rd-input [&::-webkit-search-cancel-button]:hidden" style={{ paddingLeft: 46, paddingRight: 40 }} type="search" maxLength={200}
-            placeholder="Search your vault" aria-label="Search reels"
+            placeholder="Search reels and notes" aria-label="Search reels"
             value={query} onChange={e => change(e.target.value)} />
           {query && <button type="button" onClick={() => change('')} className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 grid place-items-center bg-white rounded" aria-label="Clear search"><X size={16} /></button>}
         </div>
@@ -42,6 +42,18 @@ export function SearchBar({ query, change, reels, collections, filters, setFilte
           <SlidersHorizontal size={18} /><span className="hidden sm:inline">Filters</span>
           {active > 0 && <span className="text-[var(--blue)] font-bold">{active}</span>}
         </button>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {[['favourites', 'Favourites'], ['unfinished', 'Unfinished'], ['notes', 'With notes']].map(([key, label]) => (
+          <button key={key} type="button" className={'px-3 py-2 text-sm font-semibold rounded-full border ' +
+            (filters[key] ? 'bg-[var(--blue)] text-white border-transparent' : 'border-current/25 hover:underline')}
+            aria-pressed={filters[key]} onClick={() => field(key).change(!filters[key])}>
+            {filters[key] && '✓ '}{label}
+          </button>
+        ))}
+        {filters.creator && <button className="rd-btn rd-btn-sm rd-btn-blue max-w-full" onClick={() => field('creator').change('')}>
+          <span className="truncate">@{filters.creator}</span><X size={14} />
+        </button>}
       </div>
       {show && (
         <div className="mt-3 rounded-lg p-4 bg-white text-black grid grid-cols-2 md:grid-cols-3 gap-3">

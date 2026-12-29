@@ -14,7 +14,7 @@ export function useVaultSearch(reels, query, filters, fresh, onOpen) {
   const [attempt, setAttempt] = useState(0);
   const tracked = useRef(null);
   const token = getToken();
-  const index = useMemo(() => reels.map(r => [r.title, r.author, r.category, summaryText(r.summary), r.preview_text,
+  const index = useMemo(() => reels.map(r => [r.title, r.author, r.category, r.personal?.note, summaryText(r.summary), r.preview_text,
     ...(r.music_tracks || []).map(track => track.title + ' ' + track.artist),
     ...(r.tags || []), ...cleanActions(r.action_items).map(a => a.text), r.collection_name,
   ].filter(Boolean).join(' ').toLowerCase()), [reels]);

@@ -67,6 +67,7 @@ _ADDED_COLUMNS = [
     ("reels", "music_tracks", "JSON"),
     ("reels", "music_fingerprints", "BYTEA" if engine.dialect.name == "postgresql" else "BLOB"),
     ("reels", "caption", "TEXT"),
+    ("reels", "author_handle", "VARCHAR(100)"),
     ("transcripts", "translated_text", "TEXT"),
     ("transcripts", "translated_summary", "TEXT"),
 ]
@@ -82,7 +83,11 @@ def run_migrations():
             conn.execute(text("SELECT pg_advisory_xact_lock(73353639)"))
         new_credentials = is_postgres and not inspect(conn).has_table("instagram_credentials")
         new_counts = is_postgres and not inspect(conn).has_table("product_counts")
+        private_tables = [name for name in ("reel_personal", "tool_preferences")
+                          if is_postgres and not inspect(conn).has_table(name)]
         Base.metadata.create_all(bind=conn)
+        for name in private_tables:
+            conn.execute(text(f"ALTER TABLE {name} ENABLE ROW LEVEL SECURITY"))
         if new_counts:
             conn.execute(text("ALTER TABLE product_counts ENABLE ROW LEVEL SECURITY"))
         if new_credentials:

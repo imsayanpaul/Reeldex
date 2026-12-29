@@ -8,6 +8,7 @@ import {
 import { ConfirmDialog, useOverlay } from './Dialog';
 import { Thumb } from './ReelCard';
 import { ReelMusic } from './ReelMusic';
+import { PersonalControls, StepRow } from './PersonalControls';
 import { Highlight } from './Passage';
 
 const clock = (sec) => {
@@ -102,6 +103,8 @@ export function ReelDetail({ reelId, initialSlide, match, vault, onClose, onMove
   const actions = useMemo(() => cleanActions(data?.action_items), [data?.action_items]);
   const tools = actions.filter((a) => a.type !== 'step');
   const steps = actions.filter((a) => a.type === 'step');
+  const checklist = vault.library.reels?.[reelId]?.steps;
+  const noteLoaded = match?.field === 'note' && !!checklist;
   const keyPoints = (t?.key_points || []).map((k) => (typeof k === 'string' ? k : k?.text || k?.point || '')).filter(Boolean);
   const slides = data?.slides || [];
   const highlights = match?.terms || (match?.text ? [match.text] : []);
@@ -109,7 +112,7 @@ export function ReelDetail({ reelId, initialSlide, match, vault, onClose, onMove
     if (!reel) return;
     const node = initialSlide ? document.getElementById(`slide-${initialSlide}`) : document.getElementById('matched-passage');
     if (node) (node.querySelector('mark') || node).scrollIntoView({ block: 'center' });
-  }, [initialSlide, reel, match]);
+  }, [initialSlide, reel, match, noteLoaded]);
   const canTranslate = t && !slides.length && !isEnglish(t.language);
   // Saved from a DM preview: Instagram only showed the first slide of the post
   const coverOnly = slides.some(s => s.cover_only);
@@ -197,6 +200,8 @@ export function ReelDetail({ reelId, initialSlide, match, vault, onClose, onMove
                   </div>
                 </div>
               </div>
+
+              <PersonalControls id={reelId} library={vault.library} match={match} />
 
               {pending && (
                 <div className="rd-ticket mt-8 flex items-center gap-4">
@@ -292,13 +297,14 @@ export function ReelDetail({ reelId, initialSlide, match, vault, onClose, onMove
                     </Section>
                   )}
 
-                  {steps.length > 0 && (
-                    <Section title="Steps & takeaways">
+                  {(checklist || steps).length > 0 && (
+                    <Section title="Steps & takeaways" action={checklist && <span className="rd-mono shrink-0" aria-live="polite">
+                      {checklist.filter(s => s.done).length} / {checklist.length} done
+                    </span>}>
                       <ol className="m-0 p-0 list-none flex flex-col gap-2">
-                        {steps.map((a, i) => (
-                          <li key={i} className="flex gap-3 bg-white/[0.04] border border-white/10 rounded-md p-3">
-                            <span className="flex items-center justify-center w-6 h-6 rounded-full border border-white/40 rd-mono shrink-0" style={{ fontSize: 11 }}>{i + 1}</span>
-                            <span className="text-white/85 text-[15px]">{linkify(a.text)}</span>
+                        {(checklist || steps).map((step, i) => (
+                          <li key={step.key || i} className="bg-white/[0.04] border border-white/10 rounded-md p-3">
+                            {checklist ? <StepRow step={step} id={reelId} library={vault.library} /> : linkify(step.text)}
                           </li>
                         ))}
                       </ol>
@@ -391,7 +397,7 @@ export function ReelDetail({ reelId, initialSlide, match, vault, onClose, onMove
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         title="Delete this reel?"
-        body="Its transcript and summary are removed from your vault. This can’t be undone."
+        body="Its notes, saved steps, transcript and summary will be removed. This can’t be undone."
         onConfirm={async () => { onClose(); await vault.deleteReels([reelId]); }}
       />
     </>
