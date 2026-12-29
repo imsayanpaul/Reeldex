@@ -73,7 +73,7 @@ export function StepRow({ id, step, library }) {
   return (
     <div className="flex items-start gap-3">
       <input type="checkbox" className="shrink-0 w-5 h-5 mt-2 accent-[var(--blue)] cursor-pointer"
-        checked={step.done} aria-label={step.text} disabled={library.busy[id]} onChange={e => update({ done: e.target.checked })} />
+        checked={step.done} aria-label={step.text} onChange={e => update({ done: e.target.checked })} />
       <div className="flex-1 min-w-0 py-1.5 text-[15px] [overflow-wrap:anywhere]">
         <span className={step.done ? 'line-through opacity-60' : ''}>{linkify(step.text)}</span>
         {step.previous && <span className="rd-mono block opacity-65">From an earlier version</span>}
