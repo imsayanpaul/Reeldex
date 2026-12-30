@@ -150,7 +150,11 @@ export function PairDialog({ open, onClose, generate, onLinked, linked }) {
   return (
     <Dialog open={open} onClose={onClose} kicker="instagram" title={linked ? 'Connected' : 'Link Instagram'}>
       {linked ? (
-        <p className="m-0 text-white/75">Your Instagram is connected. Share any reel to <IgHandle /> in a DM and it shows up here.</p>
+        <div className="space-y-4 text-white/80">
+          <p>Share a reel with <IgHandle /> by DM to save it here.</p>
+          <p>Send <b>latest</b>, <b>search design</b>, <b>tools</b>, <b>random</b>, <b>stats</b> or <b>help</b>.</p>
+          <p>Include a private note with one share, reply to the original share with “note try this”, or use its number from “latest” and send “note #123 try this”.</p>
+        </div>
       ) : (
         <div className="flex flex-col gap-5">
           <ol className="m-0 pl-5 text-white/75 flex flex-col gap-1.5">

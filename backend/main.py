@@ -24,6 +24,7 @@ from backend.library import router as library_router
 from backend.discovery import router as discovery_router
 from backend.recap import router as recap_router
 from backend.discover import router as discover_router
+from backend.sharing import router as sharing_router
 
 # Create tables and add any newer columns
 run_migrations()
@@ -84,11 +85,13 @@ app.include_router(library_router, prefix="/api")
 app.include_router(discovery_router, prefix="/api")
 app.include_router(recap_router, prefix="/api")
 app.include_router(discover_router, prefix="/api")
+app.include_router(sharing_router, prefix="/api")
 
 @app.get("/privacy")
 def privacy_policy():
     return {
         "title": "Privacy Policy for ReelDex",
+        "access": "DM notes are private. A share link exposes selected public Instagram links and creator handles only. Anyone with the link can view them until you revoke it. Revoking does not remove copies already saved elsewhere. Offline reading is optional and stores recently opened summaries on the device until removed, signed out or switched to another account.",
         "discover": "Community rankings are optional for Instagram-linked accounts. Only new, completed saves after joining count. Moderators can review popular public links. Results require at least five participating accounts. Leaving removes your contributions from all months. To request removal, send the public link through Feedback.",
         "recap": "Repeat opens are counted privately per reel in UTC minute intervals for monthly recaps in your chosen time zone. Deleting a reel removes its counts. Story images are generated on your device and are never published automatically.",
         "discovery": "Saved searches, last opened dates, dismissals and snoozes are private to your account. Saved chats keep their source selection and checklist progress. Similarity uses existing reel text and tools.",
@@ -125,7 +128,8 @@ if os.path.exists(frontend_dist):
     
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        if full_path in {"favicon.ico", "favicon-32.png", "tab.png", "apple-touch-icon.png"}:
+        if full_path in {"favicon.ico", "favicon-32.png", "tab.png", "apple-touch-icon.png",
+                         "sw.js", "manifest.webmanifest", "icon-192.png", "offline.html"}:
             return FileResponse(os.path.join(frontend_dist, full_path))
         index_path = os.path.join(frontend_dist, "index.html")
         if os.path.exists(index_path):

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0a0a0a">
+<title>Offline reading · ReelDex</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0a0a;color:#fff;font:16px/1.6 system-ui;overflow-wrap:anywhere}
+main{max-width:800px;margin:auto;padding:32px 20px 100px}header{display:flex;align-items:center;gap:8px;font-size:24px;letter-spacing:-1px}
+h1{font-size:clamp(34px,7vw,66px);line-height:1;letter-spacing:-.055em}a{color:white;background:#1f4bff;padding:10px 14px;border-radius:6px;text-decoration:none;margin-left:auto;font:600 14px system-ui;letter-spacing:0}
+details{border:1px solid #333;border-radius:10px;background:#161616;margin:12px 0;padding:16px}summary{cursor:pointer;font-weight:700}small,#info{color:#b4b4ba}p{white-space:pre-line}button{background:none;color:white;border:0;cursor:pointer;text-decoration:underline;padding:14px 0;font-size:15px}
+</style></head>
+<body><main>
+<header><img alt="" src="/assets/reeldex-fold.svg" width="34" height="34"><b>ReelDex</b><a href="/?online=1#/vault">Open vault</a></header>
+<h1>Offline reading</h1><p id="info"></p><section id="list"></section><button hidden id="remove">Turn off and clear offline summaries</button>
+</main><script>
+const list = document.getElementById('list'), info = document.getElementById('info'), remove = document.getElementById('remove');
+function render() {
+  list.replaceChildren();
+  remove.hidden = true;
+  info.textContent = 'Enable offline reading from your vault when you’re online.';
+  if (location.hash.startsWith('#/shared/') || location.search) {
+    info.textContent = 'Reconnect to open this link.';
+    return;
+  }
+  try {
+    const data = JSON.parse(localStorage.getItem('reeldex_offline'));
+    if (!data || !localStorage.getItem('reelmind_token') || data.account !== localStorage.getItem('reeldex_account')) return;
+    remove.hidden = false;
+    info.textContent = data.items.length ? 'Saved on this device. Open a reel online to refresh it.' : 'Open a reel online to save its summary here.';
+    for (const item of data.items) {
+      const row = document.createElement('details');
+      for (const [tag, text] of [['summary',item.title || 'Saved reel'],['small','Updated ' + new Date(item.updated).toLocaleString()],['p',item.summary]]) {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        row.append(node);
+      }
+      list.append(row);
+    }
+  } catch { list.replaceChildren(); }
+}
+remove.onclick = () => { localStorage.removeItem('reeldex_offline'); render(); };
+for (const name of ['pageshow','storage','hashchange']) window.addEventListener(name,render);
+window.addEventListener('pagehide', () => list.replaceChildren());
+render();
+</script></body></html>

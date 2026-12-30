@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { cacheOpenedSummary } from '../lib/session';
 import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileText, FolderInput, Languages, Loader2, RotateCw, Trash2, VolumeX, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -90,7 +91,12 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
     const ctrl = { cancelled: false };
     setError(null);
     getReel(reelId)
-      .then((d) => { if (!ctrl.cancelled) setReel(d); })
+      .then((d) => {
+        if (!ctrl.cancelled) {
+          setReel(d);
+          cacheOpenedSummary(token, d, summaryText(d.transcript?.summary || d.summary));
+        }
+      })
       .catch((err) => { if (!ctrl.cancelled) setError(err); });
     return () => { ctrl.cancelled = true; };
   }, [reelId, status, getReel, canFetch, token, attempt]);

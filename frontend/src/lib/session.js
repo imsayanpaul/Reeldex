@@ -5,6 +5,8 @@ const NAME_KEY = 'reelmind_display_name';
 const LINKED_KEY = 'reelmind_is_linked';
 export const REELS_KEY = 'reelmind_cached_reels';
 export const COLLECTIONS_KEY = 'reelmind_cached_collections';
+const ACCOUNT = 'reeldex_account';
+const OFFLINE = 'reeldex_offline';
 
 export const storage = {
   get(key) {
@@ -26,6 +28,44 @@ export const storage = {
   },
 };
 
+export function clearDevice() {
+  for (const key of [OFFLINE, ACCOUNT, 'reeldex_reel_details', REELS_KEY, COLLECTIONS_KEY, NAME_KEY, LINKED_KEY, TOKEN_KEY]) {
+    storage.remove(key);
+  }
+  try {
+    for (const key of ['reeldex_chat', 'reeldex_chat_id', 'reeldex_chat_scope']) sessionStorage.removeItem(key);
+  } catch { /* private mode */ }
+}
+
+export function offlineData() {
+  const saved = storage.json(OFFLINE, null);
+  return getToken() && saved && saved.account === storage.get(ACCOUNT) ? saved : null;
+}
+
+export function enableOffline(enabled) {
+  const account = storage.get(ACCOUNT);
+  if (!enabled) storage.remove(OFFLINE);
+  else if (account && getToken() && !offlineData()) storage.set(OFFLINE, { account, items: [] });
+  return !!offlineData();
+}
+
+export function cacheOpenedSummary(token, reel, summary) {
+  const current = offlineData();
+  if (!token || token !== getToken() || !current || !summary || reel.status !== 'completed') return;
+  const item = { id: reel.id, title: reel.title, summary, updated: Date.now() };
+  if (/([?&]token=|rm_[a-f0-9]{20}|rs_[a-zA-Z0-9_-]{43})/i.test(JSON.stringify(item))) return;
+  const items = [item, ...current.items.filter(r => r.id !== item.id)].slice(0, 40);
+  storage.set(OFFLINE, { account: current.account, items });
+}
+
+export function pruneOffline(token, reels) {
+  const current = offlineData();
+  if (!current || token !== getToken()) return;
+  const live = new Set(reels.map(r => r.id));
+  const items = current.items.filter(r => live.has(r.id));
+  if (items.length !== current.items.length) storage.set(OFFLINE, { account: current.account, items });
+}
+
 // Replace a DM link with a normal reel route before the first render. Closing
 // the sheet during sign-in must not reopen it when sign-in finishes.
 export function consumeLaunchParams() {
@@ -36,13 +76,7 @@ export function consumeLaunchParams() {
   const token = params.get('token');
   if (token && token !== getToken()) {
     // Don't preview the previous account's library while the new one loads.
-    try {
-      for (const key of ['reeldex_chat', 'reeldex_chat_id', 'reeldex_chat_scope']) sessionStorage.removeItem(key);
-    } catch { /* private mode */ }
-    storage.remove(REELS_KEY);
-    storage.remove(COLLECTIONS_KEY);
-    storage.remove(NAME_KEY);
-    storage.remove(LINKED_KEY);
+    clearDevice();
     storage.set(TOKEN_KEY, token);
   }
   const reel = Number(params.get('new_reel'));
@@ -62,6 +96,8 @@ export function getToken() {
 }
 
 export function saveSession(data) {
+  if (data?.auth_token && getToken() && data.auth_token !== getToken()) clearDevice();
+  if (data?.user_id) storage.set(ACCOUNT, String(data.user_id));
   if (data?.auth_token) storage.set(TOKEN_KEY, data.auth_token);
   if (data?.display_name) storage.set(NAME_KEY, data.display_name);
   if (data?.is_instagram_linked !== undefined) storage.set(LINKED_KEY, String(data.is_instagram_linked));

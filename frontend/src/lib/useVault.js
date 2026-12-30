@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useLibrary } from './useLibrary';
 import { api } from './api';
-import { cachedSession, COLLECTIONS_KEY, getToken, REELS_KEY, saveSession, storage } from './session';
+import { cachedSession, clearDevice, COLLECTIONS_KEY, getToken, pruneOffline, REELS_KEY, saveSession, storage } from './session';
 import { isPending } from './format';
 import { fetchReel, forgetReels, peekReel } from './reelCache';
 
@@ -24,7 +24,7 @@ export function useVault() {
   const putReels = useCallback((next) => {
     setReels((prev) => {
       const value = typeof next === 'function' ? next(prev) : next;
-      storage.set(REELS_KEY, value);
+      storage.set(REELS_KEY, value.map(({ summary: _s, translated_summary: _t, preview_text: _p, ...card }) => card));
       return value;
     });
   }, []);
@@ -39,9 +39,12 @@ export function useVault() {
 
   // 1. Returning users can refresh immediately with their saved token.
   useEffect(() => {
-    api('/auth/session', { method: 'POST', body: { token: cachedSession().auth_token || null } })
+    const original = getToken();
+    api('/auth/session', { method: 'POST', body: { token: original || null } })
       .then((data) => {
+        if (original !== getToken()) return;
         saveSession(data);
+        if (original && original !== data.auth_token) { window.location.replace('/'); return; }
         setSession(data);
       })
       .catch((err) => {
@@ -65,6 +68,7 @@ export function useVault() {
       const data = await api('/reels?category=All', { signal: request.signal });
       if (request.signal.aborted || token !== getToken()) return;
       if (!Array.isArray(data)) throw new Error('Invalid reel list');
+      pruneOffline(token, data);
       const json = JSON.stringify(data);
       if (json !== lastReelsJson.current) { // skip re-rendering when nothing changed
         lastReelsJson.current = json;
@@ -73,7 +77,7 @@ export function useVault() {
       setSyncState('ready');
     } catch (err) {
       if (request.signal.aborted || token !== getToken()) return;
-      if (err.status === 401) storage.remove('reelmind_token');
+      if (err.status === 401) { clearDevice(); window.location.replace('/'); }
       setSyncState('error');
     } finally {
       if (reelRequest.current === request) reelRequest.current = null;
@@ -81,8 +85,10 @@ export function useVault() {
   }, [putReels]);
 
   const refreshCollections = useCallback(async () => {
+    const token = getToken();
     try {
       const data = await api('/collections');
+      if (token !== getToken()) return;
       const json = JSON.stringify(data);
       if (json !== lastCollectionsJson.current) {
         lastCollectionsJson.current = json;
@@ -149,13 +155,16 @@ export function useVault() {
   }, [putReels]);
 
   const deleteReels = useCallback(async (ids) => {
+    const token = getToken();
     const set = new Set(ids);
     const before = reels;
     putReels((prev) => prev.filter((r) => !set.has(r.id)));
     try {
       if (ids.length === 1) await api(`/reels/${ids[0]}`, { method: 'DELETE' });
       else await api('/reels/batch/delete', { method: 'POST', body: { reel_ids: ids } });
+      if (token !== getToken()) return;
       forgetReels(ids);
+      pruneOffline(token, before.filter(r => !set.has(r.id)));
       toast.success(ids.length === 1 ? 'Reel removed' : `${ids.length} reels removed`);
       refreshCollections();
     } catch (err) {
@@ -237,8 +246,11 @@ export function useVault() {
 
   const refreshSession = useCallback(async () => {
     try {
-      const data = await api('/auth/session', { method: 'POST', body: { token: cachedSession().auth_token || null } });
+      const token = getToken();
+      const data = await api('/auth/session', { method: 'POST', body: { token: token || null } });
+      if (token !== getToken()) return null;
       saveSession(data);
+      if (token && token !== data.auth_token) { window.location.replace('/'); return null; }
       setSession(data);
       return data;
     } catch {

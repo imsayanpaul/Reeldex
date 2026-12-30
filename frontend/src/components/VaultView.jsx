@@ -5,6 +5,7 @@ import { Remember, SaveSearch } from './Discovery';
 import { Directory, VaultTabs } from './Directory';
 import { LibraryStatus } from './PersonalControls';
 import { VaultHome, SearchBar } from './VaultHome';
+import { Device } from './Device';
 import { IgHandle } from './IgHandle';
 import { Bookmark, FolderPlus, LayoutGrid, Layers, Link2, ListChecks, Loader2, Table2, Trash2, Wrench, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -166,6 +167,7 @@ export function VaultView({ vault, onRecap, onAsk, visits, reelOpen, onOpen, onM
           <div className="rd-paper rounded-lg p-3 sm:p-4 max-w-[680px]" style={{ backgroundSize: '40px 40px' }}>
             <SaveLinkBar onSave={vault.saveLink} />
           </div>
+          <div className="mt-4"><Device vault={vault} /></div>
           {!session?.is_instagram_linked && (
             <button type="button" onClick={onLink} className="mt-4 rd-btn rd-btn-ghost rd-btn-sm text-white/75 px-0 hover:bg-transparent hover:text-white">
               <InstagramIcon size={15} /> Or link Instagram and just share reels in a DM →

@@ -6,6 +6,7 @@ import { ConfirmDialog, PromptDialog, ReelPicker } from './Dialog';
 import { smartGroups } from '../lib/discovery';
 import { SmartCollections } from './Discovery';
 import { ReelCard } from './ReelCard';
+import { ShareCollection } from './ShareCollection';
 
 function Collage({ thumbs }) {
   const cells = [0, 1, 2, 3].map((i) => thumbs[i] ? assetUrl(thumbs[i]) : null);
@@ -69,6 +70,7 @@ export function CollectionsView({ vault, onAsk, collectionId, onOpenCollection, 
               <h1 className="rd-display text-[clamp(48px,9vw,112px)] break-words">{current.name}</h1>
             </div>
             <div className="flex flex-wrap gap-2">
+              <ShareCollection collection={current} members={members} />
               <button className="rd-btn rd-btn-ink" disabled={!members.length}
                 onClick={() => onAsk({ kind: 'collection', id: current.id, label: current.name })}>Ask this collection</button>
               <button type="button" className="rd-btn rd-btn-blue" onClick={() => setPicking(true)}><ListPlus size={17} /> Add or remove reels</button>

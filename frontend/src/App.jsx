@@ -7,6 +7,7 @@ import { useVisits } from './lib/useVisits';
 import { Nav, TabBar, VIEWS } from './components/Nav';
 import { VaultView } from './components/VaultView';
 import { CollectionsView } from './components/CollectionsView';
+import { SharedCollection } from './components/ShareCollection';
 import AskDex from './components/AskDex';
 import { ReelDetail } from './components/ReelDetail';
 import { CollectionPicker, PairDialog, PromptDialog } from './components/Dialog';
@@ -21,12 +22,13 @@ function parseHash() {
   const raw = window.location.hash.replace(/^#\/?/, '');
   const [path, query = ''] = raw.split('?');
   const parts = path.split('/').filter(Boolean);
-  const view = VIEWS.some((v) => v.id === parts[0]) || parts[0] === 'admin' ? parts[0] : 'vault';
+  const shareKey = parts[0] === 'shared' && /^rs_[a-zA-Z0-9_-]{43}$/.test(parts[1]) ? parts[1] : null;
+  const view = shareKey ? 'shared' : VIEWS.some((v) => v.id === parts[0]) || parts[0] === 'admin' ? parts[0] : 'vault';
   const collectionId = view === 'collections' && parts[1] ? Number(parts[1]) || null : null;
   const reel = Number(new URLSearchParams(query).get('reel')) || null;
   const slide = Number(new URLSearchParams(query).get("slide")) || null;
   const recap = view === 'vault' && parts[1] === 'recap';
-  return { view, collectionId, reel, slide, recap };
+  return { view, collectionId, reel, slide, recap, shareKey };
 }
 
 const toHash = ({ view, collectionId, reel, slide, recap }) => `#/${view}${recap ? '/recap' : ''}${collectionId ? `/${collectionId}` : ''}${reel ? `?reel=${reel}${slide ? `&slide=${slide}` : ''}` : ''}`;
@@ -138,6 +140,7 @@ export default function App() {
       <Nav view={route.view} onView={setView} session={vault.session} onLink={() => setPairOpen(true)} onFeedback={() => setFeedbackOpen(true)} />
 
       <main>
+        {route.shareKey && <SharedCollection key={route.shareKey} shareKey={route.shareKey} vault={vault} onOpen={id => go({ view: 'vault', reel: id }, { state: { reel: true } })} />}
         {route.recap && (
           <Suspense fallback={<div role="status" className="rd-wrap py-12 text-white/70">Loading your month…</div>}>
             <MonthRecap vault={vault} onOpen={openReel} reelOpen={!!route.reel} onBack={() => setView('vault')} />

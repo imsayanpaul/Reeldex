@@ -17,6 +17,8 @@ from sqlalchemy import desc, or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import get_db
+from backend import dm_commands
+from backend.models import CollectionShare
 from backend.models import ProductCount, ReelPersonal, RevisitCount, SavedSearch, ToolPreference
 from backend.discovery import Scope, scoped_reels, search_owned
 from backend.discover import invalidate, leave_discover
@@ -752,6 +754,7 @@ def update_collection(collection_id: int, req: UpdateCollectionRequest, user: Us
 def delete_collection(collection_id: int, user: User = Depends(require_user), db: Session = Depends(get_db)):
     """Deletes a collection; its reels stay in the library."""
     c = _owned_collection(db, user, collection_id)
+    db.query(CollectionShare).filter_by(collection_id=c.id).delete()
     db.query(ReelItem).filter(ReelItem.collection_id == c.id).update({"collection_id": None})
     db.delete(c)
     db.commit()
@@ -793,6 +796,7 @@ def _delete_reels(db: Session, ids: List[int]):
     if not ids:
         return
     invalidate(db)
+    db.query(WebhookEvent).filter(WebhookEvent.reel_id.in_(ids)).update({"reel_id": None}, synchronize_session=False)
     db.query(RevisitCount).filter(RevisitCount.reel_id.in_(ids)).delete(synchronize_session=False)
     db.query(ReelPersonal).filter(ReelPersonal.reel_id.in_(ids)).delete(synchronize_session=False)
     db.query(Transcript).filter(Transcript.reel_id.in_(ids)).delete(synchronize_session=False)
@@ -1493,7 +1497,7 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
             message_text = (item.get("message_text") or "").strip()
 
             # 1. Pairing code (exact match on the generated MIND-XXXXXX code)
-            code_match = PAIR_RE.search(message_text.upper())
+            code_match = PAIR_RE.fullmatch(message_text.upper())
             if code_match and not reel_urls:
                 p_code = db.query(PairingCode).filter(
                     PairingCode.code == f"MIND-{code_match.group(1)}",
@@ -1539,6 +1543,11 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
 
             # 2. User for this sender
             user, first_contact = instagram_user(db, sender_id)
+            if not reel_urls and not item.get("shared_post") and dm_commands.COMMAND.fullmatch(message_text):
+                if settings.META_APP_SECRET and item.get("message_id") and dm_commands.recent(item.get("timestamp")):
+                    reply = dm_commands.command_reply(db, user, message_text, item.get("reply_mid"), vault_link)
+                    background_tasks.add_task(send_instagram_dm_sync, sender_id, reply)
+                continue
             if first_contact and reel_urls and settings.INSTAGRAM_PAGE_ACCESS_TOKEN:
                 background_tasks.add_task(first_reel_ack, sender_id)
             if not user.instagram_username:
@@ -1546,7 +1555,24 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
 
             # 3. Shared reels
             if reel_urls:
-                for r_url in reel_urls:
+                # A URL can be present both in the attachment and the typed text, with
+                # different tracking parameters. Only append an accompanying note once.
+                unique = {}
+                for url in reel_urls:
+                    identity = extract_shortcode(url) or normalize_instagram_url(url)
+                    if identity not in unique or url in media_for_url:
+                        unique[identity] = url
+                single = len(unique) == 1 and len(post_ids) <= 1
+                note = dm_commands.accompanying_note(message_text) if settings.META_APP_SECRET and item.get("message_id") else ""
+                if note and not single:
+                    background_tasks.add_task(send_instagram_dm_sync, sender_id, dm_commands.CHOOSE)
+                def bind(reel):
+                    if single:
+                        problem = dm_commands.bind_share(db, user, item.get("message_id"), reel, note)
+                        if problem:
+                            background_tasks.add_task(send_instagram_dm_sync, sender_id, problem)
+
+                for r_url in unique.values():
                     clean_url = normalize_instagram_url(r_url)
                     shortcode = extract_shortcode(clean_url)
                     media_id = media_for_url.get(r_url)
@@ -1554,10 +1580,13 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                     preview = preview_url((previews.get(media_id) or {}).get("url")) if media_id else None
                     match = (ReelItem.shortcode == shortcode) | (ReelItem.reel_url == clean_url) if shortcode else (ReelItem.reel_url == clean_url)
                     # The same reel arriving twice within 2 minutes (two copies, two message ids) is one save
-                    if not claim_message(db, f"reel:{user.id}:{shortcode or clean_url}", window=datetime.timedelta(minutes=2)):
+                    claimed = claim_message(db, f"reel:{user.id}:{shortcode or clean_url}", window=datetime.timedelta(minutes=2))
+                    existing = owned_reels(db, user).filter(match).order_by(ReelItem.id.desc()).first()
+                    if existing:
+                        bind(existing)
+                    if not claimed:
                         print(f"[Webhook] Same reel again within 2 minutes, skipped: {shortcode}")
                         continue
-                    existing = owned_reels(db, user).filter(match).order_by(ReelItem.id.desc()).first()
                     audio_was_missing = bool(existing and existing.status == "completed" and speech_flags(existing)["audio_missing"])
                     if existing and existing.status != "failed" and not audio_was_missing:
                         # Already in their vault: say so instead of staying silent
@@ -1585,6 +1614,8 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                         caption=title[:2000] if isinstance(title, str) and title.strip() else None,
                     )
                     db.add(reel)
+                    db.flush()
+                    bind(reel)
                     db.commit()
                     db.refresh(reel)
                     background_tasks.add_task(process_reel_pipeline, reel.id, clean_url, sender_id, "instagram_dm", user.id, preview=preview)

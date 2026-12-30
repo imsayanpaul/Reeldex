@@ -57,6 +57,7 @@ def get_db():
 # Columns added after the first release. Each ALTER runs in its own transaction
 # and fails harmlessly when the column already exists (SQLite has no IF NOT EXISTS).
 _ADDED_COLUMNS = [
+    ("webhook_events", "reel_id", "INTEGER"),
     ("saved_chats", "scope", "JSON"),
     ("reel_personal", "opened_at", "TIMESTAMP"),
     ("reel_personal", "dismissed", "BOOLEAN"),
@@ -89,7 +90,7 @@ def run_migrations():
         new_credentials = is_postgres and not inspect(conn).has_table("instagram_credentials")
         new_counts = is_postgres and not inspect(conn).has_table("product_counts")
         private_tables = [name for name in ("reel_personal", "tool_preferences", "saved_searches", "revisit_counts",
-                                            "discover_members", "discover_listings", "discover_state")
+                                            "discover_members", "discover_listings", "discover_state", "collection_shares")
                           if is_postgres and not inspect(conn).has_table(name)]
         Base.metadata.create_all(bind=conn)
         from datetime import datetime

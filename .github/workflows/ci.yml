@@ -72,6 +72,9 @@ jobs:
           tables = set(inspect(engine).get_table_names())
           missing = {"users", "reels", "transcripts", "collections", "saved_chats", "webhook_events", "reel_personal", "tool_preferences", "saved_searches", "revisit_counts", "discover_members", "discover_listings", "discover_state"} - tables
           assert not missing, f"tables not created: {missing}"
+          assert "collection_shares" in tables
+          assert "reel_id" in {col["name"] for col in inspect(engine).get_columns("webhook_events")}
+          assert client.get("/api/collections/1/share").status_code == 401
           assert client.get("/api/library").status_code == 401
           assert client.get("/api/recap").status_code == 401
           assert client.get("/api/discover").status_code == 401
@@ -84,7 +87,7 @@ jobs:
           assert "snoozed_until" in {col["name"] for col in inspect(engine).get_columns("reel_personal")}
           if engine.dialect.name == "postgresql":
               with engine.connect() as conn:
-                  for table in ("reel_personal", "tool_preferences", "saved_searches", "revisit_counts", "discover_members", "discover_listings", "discover_state"):
+                  for table in ("reel_personal", "tool_preferences", "saved_searches", "revisit_counts", "discover_members", "discover_listings", "discover_state", "collection_shares"):
                       assert conn.exec_driver_sql(f"SELECT relrowsecurity FROM pg_class WHERE oid = '{table}'::regclass").scalar()
           print(f"OK on {engine.dialect.name}")
           EOF

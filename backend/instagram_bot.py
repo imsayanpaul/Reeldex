@@ -245,12 +245,14 @@ def parse_webhook_payload(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
             mid = message.get("mid")
             results.append({
                 "message_id": mid,
+                "timestamp": event.get("timestamp"),
+                "reply_mid": (message.get("reply_to") or {}).get("mid") if isinstance(message.get("reply_to"), dict) else None,
                 "shared_post": shared_post,
                 "post_ids": list(dict.fromkeys(post_ids)),
                 "post_previews": post_previews,
                 "sender_id": sender_id,
                 "message_text": text,
-                "reel_urls": list(set(reel_urls))
+                "reel_urls": list(dict.fromkeys(reel_urls))
             })
 
     return results

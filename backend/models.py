@@ -39,6 +39,14 @@ class Collection(Base):
     reels = relationship("ReelItem", back_populates="collection")
 
 
+class CollectionShare(Base):
+    """One replaceable read-only link per collection, independent of account credentials."""
+    __tablename__ = "collection_shares"
+    collection_id = Column(Integer, ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True)
+    digest = Column(String(64), nullable=False, unique=True)
+    selection = Column(JSON, nullable=False)
+
+
 class PairingCode(Base):
     """Temporary 6-digit codes used to link Instagram accounts to web users."""
     __tablename__ = "pairing_codes"
@@ -165,6 +173,7 @@ class WebhookEvent(Base):
     __tablename__ = "webhook_events"
 
     mid = Column(String(255), primary_key=True)
+    reel_id = Column(Integer)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
 
 

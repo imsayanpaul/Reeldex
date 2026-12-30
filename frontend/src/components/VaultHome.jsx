@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowUpRight, Bookmark, CalendarDays, Check, Clock3, Search, SlidersHorizontal, X } from 'lucide-react';
 import { creatorHandle, defaults } from '../lib/vaultSearch';
 import { Thumb } from './ReelCard';
+import { Device } from './Device';
 import { formatDate } from '../lib/format';
 
 function Filter({ label, value, options, change, type }) {
@@ -96,6 +97,7 @@ export function VaultHome({ vault, onRecap, children, rediscovery, fresh, filter
         <div className="mb-5 flex items-center flex-wrap gap-x-5 gap-y-3">
           <button className="inline-flex gap-2 items-center rounded-md border border-[#778eff]/50 bg-[#1b254b] py-2 px-3 text-white font-bold text-sm hover:bg-[var(--blue)]"
             onClick={onRecap}><CalendarDays size={17} /> Your month <ArrowUpRight size={15} /></button>
+          <Device vault={vault} />
           <div className="rd-mono text-white/65 flex flex-wrap gap-x-3 gap-y-1">
           <span>{stats.reels} saved</span><span className="hidden sm:inline">· {stats.tools} tools & steps</span><span>· {stats.topics} {stats.topics === 1 ? 'topic' : 'topics'}</span><span>· {stats.collections} {stats.collections === 1 ? 'collection' : 'collections'}</span>
           {!session?.is_instagram_linked && <button type="button" className="underline text-white" onClick={onLink}>Link Instagram</button>}

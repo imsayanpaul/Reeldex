@@ -119,6 +119,14 @@ Group reels into collections such as *Design stack*, *Morning routine* or *Money
 
 <p align="center"><img src="docs/screenshots/collections.webp" alt="Collections with thumbnail covers" width="900" /></p>
 
+**Share a collection.** In a folder, choose **Share**, select up to ten completed reels, then preview the verified public originals. Create and copy the link before closing the dialog. Recipients see public creator handles and Instagram links only. They can save copies to their own vault. Anyone with the link can read it until you revoke it, replace it or delete the folder. Removing a reel from the folder hides it. Revocation cannot erase existing copies.
+
+### Install and read offline
+
+Choose **Install & offline** in the Vault. Use the installation prompt or the browser’s Add to Home Screen command. Enable offline reading separately on a trusted device. Open a reel online to store or refresh its summary. The offline reader shows the most recent 40 opened summaries and their refresh dates. Only the reader shell and logo are cached by the service worker. Opening a private sign-in link requires a connection.
+
+Anyone with access to this browser profile can read the offline summaries. Turning off offline access, signing out locally or switching accounts clears them. Link a guest vault to Instagram before signing out so you can recover access.
+
 ### Made for phones
 
 Most reels are saved on a phone, so the app is built mobile-first. It has a bottom tab bar, full-screen reel pages and a thumb-friendly chat box.
@@ -136,6 +144,10 @@ Most reels are saved on a phone, so the app is built mobile-first. It has a bott
 ### Instagram, no password
 
 Link your Instagram by sending a one-time code (`MIND-123456`) to `@reeldex.io` in a DM. The DM bot sends a magic link that signs you straight in. The token is removed from the address bar as soon as it's read.
+
+**DM shortcuts.** Send `latest`, `search design`, `random`, `stats`, `tools` or `help` to @reeldex.io. Add text alongside a single reel to save a private note. Reply to the original share within seven days with `note try this later` or send `note #123 try this later` using the number from `latest`. Notes append up to a total of 2,000 characters. Ambiguous notes prompt for a reel number.
+
+Commands require a configured Meta app secret, a signed incoming message and the existing Instagram messaging permission. Replies use the same Send API, deduplication and pause handling as save confirmations. See [Meta’s Instagram Login permissions](https://developers.facebook.com/docs/instagram/platform/instagram-api/changelog/) and [messaging limits](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/changelog/).
 
 ### Reels with no talking
 

@@ -1,5 +1,9 @@
 {
   "regions": ["bom1"],
+  "headers": [
+    { "source": "/", "headers": [{ "key": "Cache-Control", "value": "private, no-store" }] },
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ],
   "functions": {
     "api/reel_audio.py": { "maxDuration": 30 }
   },

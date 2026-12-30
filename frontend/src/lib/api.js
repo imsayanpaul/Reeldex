@@ -21,6 +21,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   let res;
   try {
     res = await fetch(`${API_BASE}${path}`, {
+      cache: 'no-store',
       method,
       headers,
       body: binary ? body : JSON.stringify(body),
