@@ -19,6 +19,8 @@ from sqlalchemy.exc import IntegrityError
 from backend.database import get_db
 from backend.models import ProductCount, ReelPersonal, RevisitCount, SavedSearch, ToolPreference
 from backend.discovery import Scope, scoped_reels, search_owned
+from backend.discover import invalidate, leave_discover
+from backend.library import lock_user
 from backend.models import ReelItem, Transcript, User, PairingCode, Collection, SavedChat, WebhookEvent, Feedback, ActivityDay
 from backend.downloader import download_audio_from_reel, normalize_instagram_url, extract_shortcode
 from backend.carousel import (
@@ -790,6 +792,7 @@ def batch_assign_reels(req: BatchAssignRequest, user: User = Depends(require_use
 def _delete_reels(db: Session, ids: List[int]):
     if not ids:
         return
+    invalidate(db)
     db.query(RevisitCount).filter(RevisitCount.reel_id.in_(ids)).delete(synchronize_session=False)
     db.query(ReelPersonal).filter(ReelPersonal.reel_id.in_(ids)).delete(synchronize_session=False)
     db.query(Transcript).filter(Transcript.reel_id.in_(ids)).delete(synchronize_session=False)
@@ -1363,6 +1366,7 @@ def transcribe_reel_endpoint(req: TranscribeRequest, background_tasks: Backgroun
         raise HTTPException(status_code=400, detail="That doesn't look like an Instagram reel link. Paste a link like instagram.com/reel/…")
 
     # Already in this user's library: return it instead of a duplicate
+    lock_user(db, user)
     existing = owned_reels(db, user).filter(ReelItem.shortcode == shortcode).order_by(ReelItem.id.desc()).first()
     if existing and existing.status != "failed":
         return {"success": True, "reel_id": existing.id, "duplicate": True, "message": "This reel is already in your library."}
@@ -1498,7 +1502,10 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                 ).first()
                 if p_code:
                     target_user = p_code.user
+                    if target_user.instagram_sender_id != sender_id:
+                        leave_discover(db, target_user.id)
                     for old_u in db.query(User).filter(User.instagram_sender_id == sender_id, User.id != target_user.id).all():
+                        leave_discover(db, old_u.id)
                         db.query(ReelItem).filter(ReelItem.user_id == old_u.id).update({"user_id": target_user.id})
                         for row in db.query(ReelPersonal).filter_by(user_id=old_u.id):
                             if not db.get(ReelPersonal, (target_user.id, row.reel_id)):

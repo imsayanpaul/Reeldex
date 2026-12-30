@@ -210,6 +210,34 @@ class ReelPersonal(Base):
     snoozed_until = Column(DateTime)
 
 
+class DiscoverMember(Base):
+    __tablename__ = "discover_members"
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    since = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+
+
+class DiscoverListing(Base):
+    """Only moderator-authored public fields. No copies of private reel data."""
+    __tablename__ = "discover_listings"
+    code = Column(String(32), primary_key=True)
+    author = Column(String(30))
+    title = Column(String(120))
+    category = Column(String(100))
+    tools = Column(JSON, default=list)
+    withdrawn = Column(Boolean, nullable=False, default=False)
+    verified = Column(Boolean, nullable=False, default=False)
+    checked_at = Column(DateTime)
+    checking_until = Column(DateTime)
+
+
+class DiscoverState(Base):
+    """Shared cache invalidation across API workers, including historical months."""
+    __tablename__ = "discover_state"
+    id = Column(Integer, primary_key=True)
+    started = Column(DateTime, nullable=False)
+    revision = Column(Integer, nullable=False)
+
+
 class RevisitCount(Base):
     """Repeat opens only, in UTC minute buckets for local calendar boundaries."""
     __tablename__ = "revisit_counts"

@@ -23,6 +23,7 @@ from backend.admin import router as admin_router
 from backend.library import router as library_router
 from backend.discovery import router as discovery_router
 from backend.recap import router as recap_router
+from backend.discover import router as discover_router
 
 # Create tables and add any newer columns
 run_migrations()
@@ -82,11 +83,13 @@ app.include_router(admin_router, prefix="/api")
 app.include_router(library_router, prefix="/api")
 app.include_router(discovery_router, prefix="/api")
 app.include_router(recap_router, prefix="/api")
+app.include_router(discover_router, prefix="/api")
 
 @app.get("/privacy")
 def privacy_policy():
     return {
         "title": "Privacy Policy for ReelDex",
+        "discover": "Community rankings are optional for Instagram-linked accounts. Only new, completed saves after joining count. Moderators can review popular public links. Results require at least five participating accounts. Leaving removes your contributions from all months. To request removal, send the public link through Feedback.",
         "recap": "Repeat opens are counted privately per reel in UTC minute intervals for monthly recaps in your chosen time zone. Deleting a reel removes its counts. Story images are generated on your device and are never published automatically.",
         "discovery": "Saved searches, last opened dates, dismissals and snoozes are private to your account. Saved chats keep their source selection and checklist progress. Similarity uses existing reel text and tools.",
         "personal": "Reel favourites, notes, checklist progress, saved steps and tool preferences sync with your account. Your private notes are searchable in your vault and excluded from Ask Dex prompts.",

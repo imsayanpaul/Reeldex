@@ -12,7 +12,7 @@ import { ReelDetail } from './components/ReelDetail';
 import { CollectionPicker, PairDialog, PromptDialog } from './components/Dialog';
 import { FeedbackDialog } from './components/FeedbackDialog';
 
-// Not in the nav: only admins reach it, by going to #/admin
+const Discover = lazy(() => import('./components/Discover'));
 const MonthRecap = lazy(() => import('./components/MonthRecap'));
 const AdminView = lazy(() => import('./components/AdminView'));
 
@@ -148,6 +148,13 @@ export default function App() {
         )}
         {route.view === 'collections' && (
           <CollectionsView onAsk={startScoped} vault={vault} collectionId={route.collectionId} onOpenCollection={openCollection} onOpen={openReel} onMove={onMove} />
+        )}
+        {route.view === 'discover' && (
+          <Suspense fallback={<div role="status" className="rd-wrap py-12">Loading Discover…</div>}>
+            <Discover key={vault.session?.user_id} vault={vault} onOpen={openReel}
+              onLink={() => setPairOpen(true)} onFeedback={() => setFeedbackOpen(true)}
+              onRecap={() => { go({ view: 'vault', recap: true }); window.scrollTo(0, 0); }} />
+          </Suspense>
         )}
         {route.view === 'ask' && (
           <AskDex key={JSON.stringify(scope)} scope={scope} setScope={setScope} messages={messages} setMessages={setMessages} chatId={chatId} setChatId={setChatId} onOpen={openReel} reelCount={vault.stats.reels} />

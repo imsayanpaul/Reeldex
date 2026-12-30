@@ -1,4 +1,4 @@
-import { ArrowUpRight, FolderOpen, LayoutGrid, MessageSquare, MessageSquareText } from 'lucide-react';
+import { ArrowUpRight, Compass, FolderOpen, LayoutGrid, MessageSquare, MessageSquareText } from 'lucide-react';
 
 // lucide no longer ships brand icons
 export function InstagramIcon({ size = 16 }) {
@@ -14,6 +14,7 @@ export function InstagramIcon({ size = 16 }) {
 export const VIEWS = [
   { id: 'vault', label: 'Vault', icon: LayoutGrid },
   { id: 'collections', label: 'Collections', icon: FolderOpen },
+  { id: 'discover', label: 'Discover', icon: Compass },
   { id: 'ask', label: 'Ask Dex', icon: MessageSquare },
 ];
 
@@ -62,7 +63,7 @@ export function Nav({ view, onView, session, onLink, onFeedback }) {
           title="Send feedback"
         >
           <MessageSquareText size={17} />
-          <span className="rd-label hidden min-[900px]:inline" style={{ fontSize: 12 }}>Feedback</span>
+          <span className="rd-label hidden min-[1060px]:inline" style={{ fontSize: 12 }}>Feedback</span>
         </button>
         {linked ? (
           <button
@@ -113,7 +114,7 @@ export function TabBar({ view, onView }) {
             className={`flex flex-col items-center justify-center gap-1 bg-transparent border-0 cursor-pointer ${on ? 'text-white' : 'text-white/50'}`}
           >
             <span className={`flex items-center justify-center w-12 h-7 rounded-full ${on ? 'bg-[var(--blue)]' : ''}`}><Icon size={18} /></span>
-            <span className="rd-label" style={{ fontSize: 11 }}>{v.label}</span>
+            <span className="rd-label text-[10px] min-[420px]:text-[11px] tracking-normal">{v.label}</span>
           </button>
         );
       })}

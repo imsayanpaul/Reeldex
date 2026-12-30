@@ -101,6 +101,18 @@ Ask questions across your whole library in plain English.
   </tr>
 </table>
 
+### Discover
+
+[Discover](https://reeldex-io.vercel.app/#/discover) shows up to five public reels and five tools per UTC calendar month, across all categories or within one. Open the original on Instagram or save a reel to your vault. Rankings are separate from your private recap.
+
+Participation starts off. Choose **Join rankings** with an Instagram-linked account to count future completed saves. Each item needs five distinct participating accounts in the selected month and category. One person counts once per tool across all its reviewed reels. Selecting **Stop participating** removes your contributions from every month. Deleting a save removes its contribution too. Ties sort by shortcode or tool domain.
+
+**Moderation.** Admins can open **Review listings** in Discover. Check popular links for recent candidates or paste a public reel link. Watch the original, enter a public title, choose a category and any tools from the curated directory, and confirm suitability. Approval requires logged-out Instagram metadata confirming public access and creator attribution. Never copy a vault title, transcript or DM into this form.
+
+Send removal requests through **Feedback** with the original link. Admins can paste it into **Review listings** and choose **Withdraw from all months**. Charts cache only qualifying results for up to two minutes. Leaving, deleting, and withdrawing invalidate the cache across workers. Public checks expire after ten minutes. Expired entries stay hidden while Discover rechecks availability. Unverifiable entries stay hidden.
+
+For QA, set `DISCOVER_TEST_USER_IDS` to a comma-separated list of ReelDex account IDs to exclude. Test data belongs in isolated databases.
+
 ### Collections
 
 Group reels into collections such as *Design stack*, *Morning routine* or *Money moves*. Each one gets a cover made from its first four thumbnails. You can fill a collection from your saved reels, rename it, or move single reels in and out.

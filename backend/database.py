@@ -88,9 +88,13 @@ def run_migrations():
             conn.execute(text("SELECT pg_advisory_xact_lock(73353639)"))
         new_credentials = is_postgres and not inspect(conn).has_table("instagram_credentials")
         new_counts = is_postgres and not inspect(conn).has_table("product_counts")
-        private_tables = [name for name in ("reel_personal", "tool_preferences", "saved_searches", "revisit_counts")
+        private_tables = [name for name in ("reel_personal", "tool_preferences", "saved_searches", "revisit_counts",
+                                            "discover_members", "discover_listings", "discover_state")
                           if is_postgres and not inspect(conn).has_table(name)]
         Base.metadata.create_all(bind=conn)
+        from datetime import datetime
+        conn.execute(text("INSERT INTO discover_state (id, started, revision) VALUES (1, :now, 0) "
+                          "ON CONFLICT (id) DO NOTHING"), {"now": datetime.utcnow()})
         for name in private_tables:
             conn.execute(text(f"ALTER TABLE {name} ENABLE ROW LEVEL SECURITY"))
         if new_counts:
