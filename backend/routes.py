@@ -17,7 +17,7 @@ from sqlalchemy import desc, or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import get_db
-from backend.models import ProductCount, ReelPersonal, SavedSearch, ToolPreference
+from backend.models import ProductCount, ReelPersonal, RevisitCount, SavedSearch, ToolPreference
 from backend.discovery import Scope, scoped_reels, search_owned
 from backend.models import ReelItem, Transcript, User, PairingCode, Collection, SavedChat, WebhookEvent, Feedback, ActivityDay
 from backend.downloader import download_audio_from_reel, normalize_instagram_url, extract_shortcode
@@ -134,7 +134,7 @@ def reel_card(r: ReelItem) -> Dict[str, Any]:
         "action_items": r.action_items or [],
         "status": r.status,
         "error_message": r.error_message,
-        "created_at": r.created_at.isoformat() if r.created_at else "",
+        "created_at": (r.saved_at or r.created_at).isoformat() if r.saved_at or r.created_at else "",
         "slide_count": len(r.slides or []),
         "has_music_fingerprints": bool(r.has_music_fingerprints),
         **({"music_tracks": r.music_tracks} if r.music_tracks else {}),
@@ -790,6 +790,7 @@ def batch_assign_reels(req: BatchAssignRequest, user: User = Depends(require_use
 def _delete_reels(db: Session, ids: List[int]):
     if not ids:
         return
+    db.query(RevisitCount).filter(RevisitCount.reel_id.in_(ids)).delete(synchronize_session=False)
     db.query(ReelPersonal).filter(ReelPersonal.reel_id.in_(ids)).delete(synchronize_session=False)
     db.query(Transcript).filter(Transcript.reel_id.in_(ids)).delete(synchronize_session=False)
     db.query(ReelItem).filter(ReelItem.id.in_(ids)).delete(synchronize_session=False)
@@ -1036,6 +1037,7 @@ def retry_reel(reel_id: int, background_tasks: BackgroundTasks, user: User = Dep
         return {"success": True, "status": reel.status}
     reel.status = "processing"
     reel.error_message = None
+    reel.saved_at = reel.saved_at or reel.created_at
     reel.created_at = datetime.datetime.utcnow()
     db.commit()
     url = reel.reel_url or (f"https://www.instagram.com/reel/{reel.shortcode}/" if reel.shortcode else "")
@@ -1370,6 +1372,7 @@ def transcribe_reel_endpoint(req: TranscribeRequest, background_tasks: Backgroun
         reel.reel_url = clean_url
         reel.status = "processing"
         reel.error_message = None
+        reel.saved_at = reel.saved_at or reel.created_at
         reel.created_at = datetime.datetime.utcnow()
     else:
         reel = ReelItem(user_id=user.id, reel_url=clean_url, shortcode=shortcode, source="web_ui", status="processing")
@@ -1508,6 +1511,7 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                                 db.delete(pref)
                             else:
                                 pref.user_id = target_user.id
+                        db.query(RevisitCount).filter_by(user_id=old_u.id).update({"user_id": target_user.id})
                         db.query(SavedSearch).filter_by(user_id=old_u.id).update({"user_id": target_user.id})
                         old_u.instagram_sender_id = None
                     db.commit()
@@ -1556,6 +1560,7 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                         existing.reel_url = clean_url
                         existing.status = "processing"
                         existing.error_message = None
+                        existing.saved_at = existing.saved_at or existing.created_at
                         existing.created_at = datetime.datetime.utcnow()
                         existing.dm_replied = False  # they sent it again, so they get a fresh reply
                         existing.dm_failed_at = None

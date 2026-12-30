@@ -13,7 +13,7 @@ from backend.database import get_db
 
 from backend.auth import owned_reels, get_owned_reel, require_user, rate_limit
 from backend.library import tools_for, lock_user, private_response
-from backend.models import User, Collection, ReelItem, ReelPersonal, SavedSearch, Transcript
+from backend.models import User, Collection, ReelItem, ReelPersonal, RevisitCount, SavedSearch, Transcript
 from backend.passages import search_hits, topics
 
 
@@ -189,6 +189,14 @@ def remember(reel_id: int, action: Literal["visit", "dismiss", "snooze", "restor
     row = db.get(ReelPersonal, (user.id, reel_id)) or ReelPersonal(user_id=user.id, reel_id=reel_id)
     now = datetime.datetime.utcnow()
     if action == "visit":
+        # Only the detail sheet reports a visit. A first open is not a revisit.
+        if row.opened_at is not None:
+            minute = now.replace(second=0, microsecond=0)
+            bucket = db.get(RevisitCount, (user.id, reel_id, minute))
+            if bucket:
+                bucket.count += 1
+            else:
+                db.add(RevisitCount(user_id=user.id, reel_id=reel_id, minute=minute))
         row.opened_at = now
     else:
         row.dismissed = action == "dismiss"

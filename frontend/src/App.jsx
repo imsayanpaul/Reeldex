@@ -13,6 +13,7 @@ import { CollectionPicker, PairDialog, PromptDialog } from './components/Dialog'
 import { FeedbackDialog } from './components/FeedbackDialog';
 
 // Not in the nav: only admins reach it, by going to #/admin
+const MonthRecap = lazy(() => import('./components/MonthRecap'));
 const AdminView = lazy(() => import('./components/AdminView'));
 
 // --- Hash routes: #/vault, #/collections, #/collections/12, #/ask, plus ?reel=34 for the open reel ---
@@ -24,10 +25,11 @@ function parseHash() {
   const collectionId = view === 'collections' && parts[1] ? Number(parts[1]) || null : null;
   const reel = Number(new URLSearchParams(query).get('reel')) || null;
   const slide = Number(new URLSearchParams(query).get("slide")) || null;
-  return { view, collectionId, reel, slide };
+  const recap = view === 'vault' && parts[1] === 'recap';
+  return { view, collectionId, reel, slide, recap };
 }
 
-const toHash = ({ view, collectionId, reel, slide }) => `#/${view}${collectionId ? `/${collectionId}` : ''}${reel ? `?reel=${reel}${slide ? `&slide=${slide}` : ''}` : ''}`;
+const toHash = ({ view, collectionId, reel, slide, recap }) => `#/${view}${recap ? '/recap' : ''}${collectionId ? `/${collectionId}` : ''}${reel ? `?reel=${reel}${slide ? `&slide=${slide}` : ''}` : ''}`;
 
 function useRoute() {
   const [route, setRoute] = useState(parseHash);
@@ -107,7 +109,7 @@ export default function App() {
   }, [vault.ready, linked, refreshReels]);
 
   const setView = (view) => {
-    if (view === route.view && !route.collectionId && !route.reel) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (view === route.view && !route.collectionId && !route.reel && !route.recap) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     go({ view, collectionId: null, reel: null });
     window.scrollTo(0, 0);
   };
@@ -136,8 +138,13 @@ export default function App() {
       <Nav view={route.view} onView={setView} session={vault.session} onLink={() => setPairOpen(true)} onFeedback={() => setFeedbackOpen(true)} />
 
       <main>
-        {route.view === 'vault' && showVault && (
-          <VaultView onAsk={startScoped} vault={vault} visits={visits} reelOpen={!!route.reel} onOpen={openReel} onMove={onMove} onAddToCollection={onAddToCollection} onLink={() => setPairOpen(true)} />
+        {route.recap && (
+          <Suspense fallback={<div role="status" className="rd-wrap py-12 text-white/70">Loading your month…</div>}>
+            <MonthRecap vault={vault} onOpen={openReel} reelOpen={!!route.reel} onBack={() => setView('vault')} />
+          </Suspense>
+        )}
+        {route.view === 'vault' && !route.recap && showVault && (
+          <VaultView onRecap={() => { go({ view: 'vault', recap: true }); window.scrollTo(0, 0); }} onAsk={startScoped} vault={vault} visits={visits} reelOpen={!!route.reel} onOpen={openReel} onMove={onMove} onAddToCollection={onAddToCollection} onLink={() => setPairOpen(true)} />
         )}
         {route.view === 'collections' && (
           <CollectionsView onAsk={startScoped} vault={vault} collectionId={route.collectionId} onOpenCollection={openCollection} onOpen={openReel} onMove={onMove} />

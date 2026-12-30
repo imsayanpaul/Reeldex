@@ -21,7 +21,7 @@ export function useVisits(vault, route) {
   }, []);
 
   useEffect(() => {
-    if (!user || syncState !== 'ready' || route.view !== 'vault' || route.reel || document.hidden) return;
+    if (!user || syncState !== 'ready' || route.view !== 'vault' || route.recap || route.reel || document.hidden) return;
     const key = 'reeldex_seen_' + user;
     const previous = storage.json(key, initial.token === session.auth_token && initial.ids.length ? initial.ids : null);
     // Commit after the refreshed vault has actually rendered, never on a failed refresh.
@@ -31,7 +31,7 @@ export function useVisits(vault, route) {
       storage.set(key, reels.map(r => r.id));
     });
     return () => cancelAnimationFrame(frame);
-  }, [user, syncState, route.view, route.reel, reels, epoch, initial, session.auth_token]);
+  }, [user, syncState, route.view, route.recap, route.reel, reels, epoch, initial, session.auth_token]);
 
   useEffect(() => {
     if (!user) return;

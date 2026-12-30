@@ -90,6 +90,8 @@ class ReelItem(Base):
     status = Column(String(50), default="pending")  # pending, downloading, transcribing, completed, failed
     error_message = Column(Text, nullable=True)
     dm_replied = Column(Boolean, default=False)
+    # Retries reset created_at for processing timeouts. Retain the first save for the vault.
+    saved_at = Column(DateTime, nullable=True)
     dm_failed_at = Column(DateTime, nullable=True)  # the reply couldn't be sent; caught up later
     
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
@@ -206,6 +208,16 @@ class ReelPersonal(Base):
     opened_at = Column(DateTime)
     dismissed = Column(Boolean)
     snoozed_until = Column(DateTime)
+
+
+class RevisitCount(Base):
+    """Repeat opens only, in UTC minute buckets for local calendar boundaries."""
+    __tablename__ = "revisit_counts"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    reel_id = Column(Integer, ForeignKey("reels.id", ondelete="CASCADE"), primary_key=True)
+    minute = Column(DateTime, primary_key=True)
+    count = Column(Integer, nullable=False, default=1)
 
 
 class SavedSearch(Base):

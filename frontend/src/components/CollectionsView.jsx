@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, FolderOpen, Layers, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { assetUrl } from '../lib/api';
 import { ConfirmDialog, PromptDialog, ReelPicker } from './Dialog';
+import { smartGroups } from '../lib/discovery';
 import { SmartCollections } from './Discovery';
 import { ReelCard } from './ReelCard';
 
@@ -27,6 +28,9 @@ export function CollectionsView({ vault, onAsk, collectionId, onOpenCollection, 
   const [deleting, setDeleting] = useState(false);
   const [picking, setPicking] = useState(false);
 
+  const smartCount = useMemo(() => vault.library.ready ?
+    ['topic', 'creator', 'tool', 'language', 'search'].reduce((n, kind) =>
+      n + smartGroups(kind, reels, vault.library).length, 0) : null, [reels, vault.library]);
   const current = collectionId ? collections.find((c) => c.id === collectionId) : null;
   const members = useMemo(
     () => (current ? reels.filter((r) => r.collection_id === current.id) : []),
@@ -127,9 +131,19 @@ export function CollectionsView({ vault, onAsk, collectionId, onOpenCollection, 
           <button type="button" className="rd-btn rd-btn-blue self-start md:self-auto" onClick={() => setCreating(true)}><Plus size={17} /> New collection</button>
         </div>
 
-        <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="Collection types">
-          <button className={'rd-btn rd-btn-sm ' + (smart ? 'rd-btn-line' : 'rd-btn-blue')} aria-pressed={!smart} onClick={() => setSmart(false)}>My folders</button>
-          <button className={'rd-btn rd-btn-sm ' + (smart ? 'rd-btn-blue' : 'rd-btn-line')} aria-pressed={smart} onClick={() => setSmart(true)}>Smart collections</button>
+        <div className="grid grid-cols-2 gap-2 md:gap-4 mb-6" role="group" aria-label="Collection types">
+          {[[false, 'My folders', FolderOpen, collections.length], [true, 'Smart collections', Layers, smartCount]]
+            .map(([isSmart, label, Icon, total]) => {
+              const active = smart === isSmart;
+              return <button key={label} type="button" aria-pressed={active} aria-label={label} onClick={() => setSmart(isSmart)}
+                className={'rounded-lg border p-3 md:px-5 md:py-4 flex flex-wrap items-center gap-2 md:gap-3 text-left font-bold transition-colors ' +
+                  (active ? 'bg-[var(--blue)] text-white border-[var(--blue)]' : 'bg-[var(--ink-2)] text-white border-black hover:bg-[#323232]')}>
+                <Icon className="size-5 md:size-6 shrink-0" />
+                <span className="w-full order-last sm:w-auto sm:order-none text-[15px] md:text-lg leading-tight">{label}</span>
+                <span className={'ml-auto px-2 py-0.5 rounded-full text-xs md:text-sm tabular-nums ' +
+                  (active ? 'bg-white text-[var(--blue)]' : 'bg-white/15')}>{total ?? '–'}</span>
+              </button>;
+            })}
         </div>
         {smart ? <SmartCollections vault={vault} onAsk={onAsk} onOpen={onOpen} onMove={onMove} /> : collections.length === 0 ? (
           <div className="grid gap-4 md:grid-cols-2">

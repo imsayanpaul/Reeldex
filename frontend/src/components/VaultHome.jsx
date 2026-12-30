@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Bookmark, Check, Clock3, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUpRight, Bookmark, CalendarDays, Check, Clock3, Search, SlidersHorizontal, X } from 'lucide-react';
 import { creatorHandle, defaults } from '../lib/vaultSearch';
 import { Thumb } from './ReelCard';
 import { formatDate } from '../lib/format';
@@ -77,7 +77,7 @@ export function SearchBar({ query, change, reels, collections, filters, setFilte
   );
 }
 
-export function VaultHome({ vault, children, rediscovery, fresh, filters, setFilters, recent, onOpen, saveBar, onLink, browsing }) {
+export function VaultHome({ vault, onRecap, children, rediscovery, fresh, filters, setFilters, recent, onOpen, saveBar, onLink, browsing }) {
   const [saving, setSaving] = useState(false);
   const [resume, setResume] = useState(false);
   const { reels, session, stats } = vault;
@@ -93,9 +93,13 @@ export function VaultHome({ vault, children, rediscovery, fresh, filters, setFil
             {saving ? <X size={16} /> : <Bookmark size={16} />}{saving ? 'Close' : 'Save reel'}
           </button>
         </div>
-        <div className="rd-mono text-white/65 mb-5 flex flex-wrap gap-x-3 gap-y-1">
+        <div className="mb-5 flex items-center flex-wrap gap-x-5 gap-y-3">
+          <button className="inline-flex gap-2 items-center rounded-md border border-[#778eff]/50 bg-[#1b254b] py-2 px-3 text-white font-bold text-sm hover:bg-[var(--blue)]"
+            onClick={onRecap}><CalendarDays size={17} /> Your month <ArrowUpRight size={15} /></button>
+          <div className="rd-mono text-white/65 flex flex-wrap gap-x-3 gap-y-1">
           <span>{stats.reels} saved</span><span className="hidden sm:inline">· {stats.tools} tools & steps</span><span>· {stats.topics} {stats.topics === 1 ? 'topic' : 'topics'}</span><span>· {stats.collections} {stats.collections === 1 ? 'collection' : 'collections'}</span>
           {!session?.is_instagram_linked && <button type="button" className="underline text-white" onClick={onLink}>Link Instagram</button>}
+          </div>
         </div>
         {saving && <div className="rd-paper p-3 rounded-lg mb-4">{saveBar}</div>}
         {children}

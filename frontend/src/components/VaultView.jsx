@@ -62,7 +62,7 @@ function Stat({ icon: Icon, value, label }) {
   );
 }
 
-export function VaultView({ vault, onAsk, visits, reelOpen, onOpen, onMove, onAddToCollection, onLink }) {
+export function VaultView({ vault, onRecap, onAsk, visits, reelOpen, onOpen, onMove, onAddToCollection, onLink }) {
   const { reels, syncState, stats, session, library } = vault;
   const [view, setView] = useState('Reels');
   const [directoryQuery, setDirectoryQuery] = useState('');
@@ -138,7 +138,7 @@ export function VaultView({ vault, onAsk, visits, reelOpen, onOpen, onMove, onAd
       )}
 
       {returning ? (
-        <VaultHome vault={vault} fresh={directory ? new Set() : fresh} filters={filters}
+        <VaultHome onRecap={onRecap} vault={vault} fresh={directory ? new Set() : fresh} filters={filters}
           setFilters={next => { setCats(new Set()); setQuery(''); setFilters(next); }}
           recent={visits.recent} onOpen={onOpen} saveBar={<SaveLinkBar onSave={vault.saveLink} />}
           rediscovery={<Remember vault={vault} recent={visits.recent} onOpen={onOpen} />}
