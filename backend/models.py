@@ -17,6 +17,7 @@ class User(Base):
     last_seen_at = Column(DateTime, nullable=True)  # updated at most every 10 minutes
     username_lookup_failed_at = Column(DateTime, nullable=True)  # Instagram had no @username; retried weekly
     share_tip_sent_at = Column(DateTime, nullable=True)  # when they got the "send the post link" steps
+    dm_save_count = Column(Integer, nullable=True)  # completed DM saves since tips launched
 
     # Relationships
     reels = relationship("ReelItem", back_populates="user", cascade="all, delete-orphan")
@@ -98,6 +99,7 @@ class ReelItem(Base):
     status = Column(String(50), default="pending")  # pending, downloading, transcribing, completed, failed
     error_message = Column(Text, nullable=True)
     dm_replied = Column(Boolean, default=False)
+    dm_save_number = Column(Integer, nullable=True)  # stable across retries and catch-up DMs
     # Retries reset created_at for processing timeouts. Retain the first save for the vault.
     saved_at = Column(DateTime, nullable=True)
     dm_failed_at = Column(DateTime, nullable=True)  # the reply couldn't be sent; caught up later

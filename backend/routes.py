@@ -17,7 +17,7 @@ from sqlalchemy import desc, or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import get_db
-from backend import dm_commands, dm_prompts
+from backend import dm_commands, dm_prompts, dm_tips
 from backend.instagram_menu import buttons, saved_buttons
 from backend.models import CollectionShare
 from backend.models import ProductCount, ReelPersonal, RevisitCount, SavedSearch, ToolPreference
@@ -252,7 +252,12 @@ def reply_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: s
         msg = (
             f"{head}🏷️ [{reel.category or 'General Knowledge'}]\n\n🔗 View summary & transcript:\n{link}"
         )
-    sent = send_instagram_dm_sync(sender_id, msg, saved_buttons(reel.id))
+    suggestion = None
+    if dm_tips.number_save(db, reel, replaced):
+        # Keep quiet reels to a single hint.
+        replace_hint = NO_SPEECH_TIP if flags["no_speech"] and not flags["from_caption"] else None
+        msg, suggestion = dm_tips.with_tip(msg, reel, replace_hint)
+    sent = send_instagram_dm_sync(sender_id, msg, saved_buttons(reel.id, suggestion))
     reel.dm_replied = sent
     if sent and first_tip and user:
         user.share_tip_sent_at = datetime.datetime.utcnow()
@@ -339,7 +344,16 @@ def send_missed_replies() -> int:
             if messaged >= CATCH_UP_USERS_PER_RUN or not dm_token_ready() or dm_guard.is_paused():
                 break
             user = db.get(User, reels[-1].user_id) if reels[-1].user_id else None
-            if send_instagram_dm_sync(sender_id, catch_up_message(user, reels)):
+            msg = catch_up_message(user, reels)
+            # A batch gets at most one hint, even if several milestones were missed.
+            shortcuts = None
+            for saved in reversed(reels):
+                if saved.status == "completed":
+                    msg, suggestion = dm_tips.with_tip(msg, saved)
+                    if suggestion:
+                        shortcuts = buttons(suggestion, "menu")
+                        break
+            if send_instagram_dm_sync(sender_id, msg, shortcuts):
                 for reel in reels:
                     reel.dm_replied = True
                     reel.dm_failed_at = None
@@ -1446,8 +1460,8 @@ def claim_message(db: Session, key: Optional[str], window: Optional[datetime.tim
 def first_reel_ack(sender_id: str):
     # A failed acknowledgement must never cancel the background save that follows.
     try:
-        send_instagram_dm_sync(sender_id, "Got it! 👋 Welcome to ReelDex. I’ll send your private link here "
-                                          "when it’s ready. Send menu anytime for shortcuts.")
+        send_instagram_dm_sync(sender_id, "Got it! I’ll send your private ReelDex link here when it’s ready. "
+                                          "Send menu anytime for shortcuts.")
     except Exception as error:
         print(f"[Instagram Bot] First reply failed: {type(error).__name__}")
 
@@ -1641,10 +1655,10 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
             elif not message_text or "http" in message_text.lower():
                 if first_contact:
                     background_tasks.add_task(send_instagram_dm_sync, sender_id,
-                                              "👋 Welcome to ReelDex! Send an Instagram reel or post link here to save it. Send menu for shortcuts.", buttons())
+                                              "Send an Instagram reel or post link here to save it. Send menu for shortcuts.", buttons())
             elif first_contact or not any(word in message_text.lower() for word in ("reeldex", "saved to your")):
                 background_tasks.add_task(send_instagram_dm_sync, sender_id, (
-                    "👋 Welcome to ReelDex! Share a reel here and I’ll save it with a summary and a private link.\n\n"
+                    "👋 Share a reel here and I’ll save it to ReelDex with a summary and a private link.\n\n"
                     "Tap a shortcut below or send menu anytime.\n\n"
                     f"🔗 Your vault · Keep this link private\n{vault_link(user)}"
                 ), buttons())

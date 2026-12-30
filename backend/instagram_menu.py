@@ -36,8 +36,11 @@ def buttons(*actions):
             for key in actions or MENU]
 
 
-def saved_buttons(reel_id):
-    return buttons(f"note:{reel_id}", "latest", "random", "menu")
+def saved_buttons(reel_id, suggestion=None):
+    actions = [f"note:{reel_id}", "latest", "random", "menu"]
+    if suggestion:
+        actions = [suggestion] + [key for key in actions if key != suggestion]
+    return buttons(*actions)
 
 
 def menu_config():

@@ -1197,7 +1197,7 @@ def test_held_back_replies_become_one_catch_up_dm_per_person(db, monkeypatch):
     monkeypatch.setattr(routes, "claim_message", lambda db_, key, window=None: True)
     monkeypatch.setattr("time.sleep", lambda seconds: None)
     sent = []
-    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg: sent.append((sender, msg)) or True)
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg, buttons=None: sent.append((sender, msg)) or True)
     owner = User(display_name="catch-up owner", auth_token="rm_catch_up_owner", instagram_sender_id="72001")
     db.add(owner)
     db.commit()
@@ -1288,7 +1288,7 @@ def test_missing_token_queues_reply_and_recovery_links_to_saved_reel(db, monkeyp
     monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "replacement")
     monkeypatch.setattr(routes, "claim_message", lambda *_: True)
     monkeypatch.setattr("time.sleep", lambda seconds: None)
-    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda to, msg: sent.append((to, msg)) or True)
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda to, msg, buttons=None: sent.append((to, msg)) or True)
     routes.send_missed_replies()
     routes.send_missed_replies()
     db.expire_all()

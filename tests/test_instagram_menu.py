@@ -39,7 +39,7 @@ def sent(monkeypatch):
 
 def test_welcome_and_postbacks(client, sent):
     incoming(client, "intro-1", "hello")
-    assert "Welcome to ReelDex" in sent[0][1] and sent[0][2] == menu.buttons()
+    assert "Share a reel here" in sent[0][1] and "send menu" in sent[0][1] and sent[0][2] == menu.buttons()
     for i, button in enumerate(menu.buttons()):
         assert len(button["title"]) <= 20
         for _ in range(2):

@@ -66,6 +66,8 @@ _ADDED_COLUMNS = [
     ("users", "last_seen_at", "TIMESTAMP"),
     ("users", "username_lookup_failed_at", "TIMESTAMP"),
     ("users", "share_tip_sent_at", "TIMESTAMP"),
+    ("users", "dm_save_count", "INTEGER"),
+    ("reels", "dm_save_number", "INTEGER"),
     ("reels", "dm_failed_at", "TIMESTAMP"),
     ("reels", "slides", "JSON"),
     ("reels", "shared_media_id", "VARCHAR(20)"),
