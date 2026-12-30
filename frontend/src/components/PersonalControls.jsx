@@ -79,7 +79,7 @@ export function StepRow({ id, step, library }) {
         {step.previous && <span className="rd-mono block opacity-65">From an earlier version</span>}
       </div>
       <button type="button" className="grid place-items-center shrink-0 w-9 h-9 rounded-full hover:bg-current/10"
-        disabled={library.busy[id]} title={label} aria-label={label} aria-pressed={step.kept} onClick={() => update({ kept: !step.kept })}>
+        title={label} aria-label={label} aria-pressed={step.kept} onClick={() => update({ kept: !step.kept })}>
         <Bookmark size={18} fill={step.kept ? 'currentColor' : 'none'} />
       </button>
     </div>

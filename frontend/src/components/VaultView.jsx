@@ -137,7 +137,7 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
           setFilters={next => { setCats(new Set()); setQuery(''); setFilters(next); }}
           recent={visits.recent} onOpen={onOpen} saveBar={<SaveLinkBar onSave={vault.saveLink} />}
           onLink={onLink} browsing={!directory && !query && !active && !selecting}>
-          <VaultTabs view={view} change={tab => {
+          <VaultTabs vault={vault} view={view} change={tab => {
             exitSelect();
             setDirectoryQuery('');
             setView(tab);

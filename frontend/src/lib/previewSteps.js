@@ -9,7 +9,7 @@ export function previewSteps(reels, changes, token) {
     const row = visible[id];
     visible[id] = {
       ...row,
-      steps: row.steps.map(step => step.key === body.step_key ? { ...step, done: body.done } : step),
+      steps: row.steps.map(step => step.key === body.step_key ? { ...step, done: body.done ?? step.done, kept: body.kept ?? step.kept } : step),
     };
   }
   return visible;

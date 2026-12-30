@@ -47,7 +47,7 @@ export function useLibrary(token, reels) {
   const save = async (key, path, body, merge) => {
     if (!token || token !== getToken()) return false;
     const previous = pending.current.get(key);
-    const toggle = body.step_key && typeof body.done === 'boolean';
+    const toggle = body.step_key && (typeof body.done === 'boolean' || typeof body.kept === 'boolean');
     if (previous && !toggle) return false;
     if (request.current) {
       request.current.abort();
@@ -68,7 +68,10 @@ export function useLibrary(token, reels) {
         return true;
       } catch (error) {
         if (error.status === 409) deferred.current = true;
-        if (token === getToken()) toast.error(toggle ? 'Couldn’t save step. ' + error.message : error.message);
+        if (token === getToken()) {
+          const message = body.kept !== undefined ? 'Couldn’t update bookmark. ' : 'Couldn’t save step. ';
+          toast.error(toggle ? message + error.message : error.message);
+        }
         return false;
       }
     };

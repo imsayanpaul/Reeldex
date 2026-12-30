@@ -1,19 +1,40 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Check, ExternalLink, Search } from 'lucide-react';
+import { ArrowUpRight, BookmarkCheck, Check, Clapperboard, ExternalLink, Search, UsersRound, Wrench } from 'lucide-react';
 import { creatorsFor } from '../lib/vaultSearch';
 import { formatDate } from '../lib/format';
 import { Favourite, LibraryStatus, StepRow } from './PersonalControls';
 
-export function VaultTabs({ view, change }) {
+export function VaultTabs({ view, change, vault }) {
+  const { reels, library } = vault;
+  const creators = useMemo(() => creatorsFor(reels).length, [reels]);
+  const kept = useMemo(() => library.reels && reels.reduce((count, reel) =>
+    count + (library.reels[reel.id]?.steps.filter(step => step.kept).length ?? 0), 0), [reels, library.reels]);
+  const tabs = [
+    ['Reels', Clapperboard, reels.length],
+    ['Tools', Wrench, library.tools?.length],
+    ['Creators', UsersRound, creators],
+    ['Saved steps', BookmarkCheck, kept],
+  ];
   return (
-    <div role="group" aria-label="Vault sections" className="mb-4 flex flex-wrap gap-x-5 gap-y-1 border-b border-white/15">
-      {['Reels', 'Tools', 'Creators', 'Saved steps'].map(tab => (
-        <button type="button" key={tab} aria-pressed={view === tab} onClick={() => change(tab)}
-          className={'pb-3 pt-1 text-sm font-semibold border-b-[3px] ' +
-            (view === tab ? 'text-white border-[var(--blue)]' : 'text-white/60 border-transparent hover:text-white')}>
-          {tab}
-        </button>
-      ))}
+    <div role="group" aria-label="Vault sections" className="mb-4 grid grid-cols-2 min-[720px]:grid-cols-4 gap-2 md:gap-3">
+      {tabs.map(([tab, Icon, count]) => {
+        const active = view === tab;
+        return (
+          <button type="button" key={tab} aria-pressed={active} onClick={() => change(tab)}
+            aria-label={tab} className={'flex items-center gap-1.5 min-[420px]:gap-2 lg:gap-3 px-2 min-[420px]:px-3 lg:px-5 ' +
+              'min-h-12 md:min-h-16 rounded-lg border font-bold text-sm lg:text-lg transition-colors ' +
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ' +
+              (active ? 'bg-[var(--blue)] border-[var(--blue)] text-white' :
+                'bg-[#191919] text-white border-white/25 hover:border-white/70 hover:bg-white/15')}>
+            <Icon className="shrink-0 size-4 md:size-5 lg:size-6" aria-hidden="true" />
+            <span className="whitespace-nowrap">{tab}</span>
+            <span aria-hidden="true" className={'ml-auto hidden min-[360px]:inline-block min-w-5 rounded-full px-1 min-[420px]:px-2 py-0.5 text-[11px] lg:text-sm tabular-nums ' +
+              (active ? 'bg-white text-[var(--blue)]' : 'bg-white/10 text-white/80')}>
+              {count ?? '–'}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
