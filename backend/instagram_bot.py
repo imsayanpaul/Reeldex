@@ -4,6 +4,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 from typing import Optional, List, Dict, Any
 from backend.config import settings
+from backend.instagram_menu import action_for
 from backend.instagram_token import current_token, sync_token
 
 # Read lookups (usernames, post links, albums) only go to graph.instagram.com: the bot's
@@ -31,13 +32,13 @@ def dm_token_ready() -> bool:
     return bool(token) and (token != rejected_token or time.monotonic() >= retry_after)
 
 
-async def send_instagram_dm(recipient_id: str, message_text: str) -> bool:
+async def send_instagram_dm(recipient_id: str, message_text: str, quick_replies=None) -> bool:
     """Async wrapper: the send itself is the same as send_instagram_dm_sync."""
     import asyncio
-    return await asyncio.to_thread(send_instagram_dm_sync, recipient_id, message_text)
+    return await asyncio.to_thread(send_instagram_dm_sync, recipient_id, message_text, quick_replies)
 
 
-def send_instagram_dm_sync(recipient_id: str, message_text: str) -> bool:
+def send_instagram_dm_sync(recipient_id: str, message_text: str, quick_replies=None) -> bool:
     """Sends a DM. False if it didn't go out, including while Instagram has us paused."""
     from backend import dm_guard
     global _token_backoff
@@ -52,11 +53,19 @@ def send_instagram_dm_sync(recipient_id: str, message_text: str) -> bool:
         return False
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     payload = {"recipient": {"id": recipient_id}, "message": {"text": message_text}}
+    if quick_replies:
+        payload["message"]["quick_replies"] = quick_replies
     try:
         with httpx.Client() as client:
             resp = client.post(SEND_URL, json=payload, headers=headers, timeout=12.0)
+            # Retry just the text only on an explicit invalid-parameter rejection.
+            # Timeouts could already have delivered the link. Never retry them here.
+            if quick_replies and resp.status_code == 400 and resp.json().get("error", {}).get("code") == 100:
+                print("[Instagram Bot] Quick replies rejected, falling back to text")
+                plain = {"recipient": payload["recipient"], "message": {"text": message_text}}
+                resp = client.post(SEND_URL, json=plain, headers=headers, timeout=12.0)
     except Exception as error:
-        print(f"[Instagram Bot] Send error: {type(error).__name__}: {error}")
+        print(f"[Instagram Bot] Send error: {type(error).__name__}")
         return False
     if resp.status_code == 200:
         print(f"[Instagram Bot] Sent DM reply to {recipient_id}")
@@ -80,7 +89,7 @@ def send_instagram_dm_sync(recipient_id: str, message_text: str) -> bool:
         return False
     if code in dm_guard.BLOCK_CODES:
         dm_guard.record_block()
-    print(f"[Instagram Bot] Send failed: HTTP {resp.status_code} - {resp.text[:300]}")
+    print(f"[Instagram Bot] Send failed: HTTP {resp.status_code} - Meta error {code}")
     return False
 
 
@@ -173,12 +182,12 @@ def parse_webhook_payload(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
         account_id = entry.get("id") # The Instagram Business Account ID (Bot)
 
         # Format A: entry.messaging
-        events = entry.get("messaging", [])
+        events = list(entry.get("messaging", []))
         
         # Format B: entry.changes (Instagram Webhook format)
         changes = entry.get("changes", [])
         for ch in changes:
-            if ch.get("field") == "messages" and "value" in ch:
+            if ch.get("field") in ("messages", "messaging_postbacks") and "value" in ch:
                 events.append(ch["value"])
 
         for event in events:
@@ -186,12 +195,14 @@ def parse_webhook_payload(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
             if "read" in event or "delivery" in event:
                 continue
 
-            message = event.get("message", {})
+            postback = event.get("postback")
+            message = postback if postback is not None else event.get("message", {})
             if not message or not isinstance(message, dict):
                 continue
 
             # CRITICAL: Skip outgoing echo messages sent by our bot
-            if message.get("is_echo") or message.get("is_deleted") or event.get("is_echo") or event.get("app_id"):
+            if (message.get("is_echo") or message.get("is_deleted") or message.get("is_self")
+                    or event.get("is_echo") or event.get("app_id")):
                 continue
 
             sender_id = str((event.get("sender") or {}).get("id") or event.get("sender_id") or "")
@@ -201,14 +212,20 @@ def parse_webhook_payload(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
             # CRITICAL: If the sender is our own bot/page account ID, ignore completely!
             if account_id and str(sender_id) == str(account_id):
                 continue
-            text = message.get("text") or ""
-            if not text.strip() and not message.get("attachments") and not message.get("is_unsupported"):
+            button = postback if postback is not None else message.get("quick_reply")
+            action = None
+            if button is not None:
+                action = action_for(button.get("payload")) if isinstance(button, dict) else None
+                if not action or not isinstance(message.get("mid"), str) or not message["mid"]:
+                    continue
+            text = "" if action else message.get("text") or ""
+            if not action and not text.strip() and not message.get("attachments") and not message.get("is_unsupported"):
                 continue
             
             reel_urls = extract_reel_urls_from_text(text)
             
             # Shared attachments (ig_reel, share, video, etc.)
-            attachments = message.get("attachments") or []
+            attachments = [] if action else message.get("attachments") or []
             shared_post = False
             post_ids = []
             post_previews = {}
@@ -245,6 +262,8 @@ def parse_webhook_payload(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
             mid = message.get("mid")
             results.append({
                 "message_id": mid,
+                "action": action,
+                "has_attachment": bool(attachments or message.get("is_unsupported")),
                 "timestamp": event.get("timestamp"),
                 "reply_mid": (message.get("reply_to") or {}).get("mid") if isinstance(message.get("reply_to"), dict) else None,
                 "shared_post": shared_post,

@@ -33,12 +33,20 @@ run_migrations()
 def _instagram_maintenance():
     """Check on startup (including cold starts), then while this worker is awake."""
     import time
+    from backend import instagram_menu
     from backend.routes import send_missed_replies, CATCH_UP_EVERY
     while True:
         try:
             instagram_token.maintain_token()
         except Exception as error:
             print(f"[Instagram Token] Maintenance failed: {type(error).__name__}")
+        if settings.META_APP_SECRET and os.getenv("INSTAGRAM_MENU_ACCOUNT"):
+            try:
+                instagram_menu.setup_menu()
+            except instagram_menu.MenuError as error:
+                print(f"[Instagram Menu] {error}", flush=True)
+            except Exception as error:
+                print(f"[Instagram Menu] {type(error).__name__}", flush=True)
         time.sleep(CATCH_UP_EVERY.total_seconds())
         try:
             send_missed_replies()

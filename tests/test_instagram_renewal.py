@@ -144,7 +144,7 @@ def inbox(clock, monkeypatch):
     monkeypatch.setattr(routes, "send_missed_replies", lambda: 0)
     monkeypatch.setattr(routes, "fill_instagram_username", lambda *_: None)
     monkeypatch.setattr(routes, "process_reel_pipeline", lambda *a, **kw: events.append("save"))
-    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda to, msg: events.append(msg) or True)
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda to, msg, buttons=None: events.append(msg) or True)
     return events
 
 

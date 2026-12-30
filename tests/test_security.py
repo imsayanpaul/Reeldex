@@ -326,7 +326,7 @@ def test_linkless_reel_reads_only_the_preview_and_says_so(db, monkeypatch):
 
     # The DM reply tells them only the first slide was read
     monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
-    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg: sent.append(msg) or True)
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg, buttons=None: sent.append(msg) or True)
     done.dm_replied = False
     real_reply(db, done, "563", "instagram_dm")
     assert sent and "I saved the first slide" in sent[0]
@@ -749,7 +749,7 @@ def test_resending_a_saved_reel_gets_a_reply(client, db, monkeypatch):
     from backend.models import WebhookEvent
     sent = []
     monkeypatch.setattr(routes, "send_instagram_dm", lambda *a, **k: None)
-    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda to, text: sent.append((to, text)) or True)
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda to, text, buttons=None: sent.append((to, text)) or True)
     monkeypatch.setattr(routes, "process_reel_pipeline", lambda *a, **k: None)
 
     def share(mid):
@@ -1236,7 +1236,7 @@ def test_no_catch_up_while_still_paused(db, monkeypatch):
 def test_failed_reply_is_queued_for_catch_up(db, monkeypatch):
     import backend.routes as routes
     monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
-    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg: False)
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg, buttons=None: False)
     reel = ReelItem(reel_url="https://www.instagram.com/reel/QueuedReply/", source="instagram_dm",
                     status="completed", title="Queued", sender_id="72004")
     db.add(reel)
@@ -1252,7 +1252,7 @@ def test_carousel_link_steps_are_sent_once_per_person(db, monkeypatch):
     from backend.models import User
     monkeypatch.setattr(routes.settings, "INSTAGRAM_PAGE_ACCESS_TOKEN", "test-token")
     sent = []
-    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg: sent.append(msg) or True)
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, msg, buttons=None: sent.append(msg) or True)
     person = User(display_name="tip person", auth_token="rm_tip_person", instagram_sender_id="72005")
     db.add(person)
     db.commit()

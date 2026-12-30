@@ -12,11 +12,34 @@ from backend.instagram_bot import extract_reel_urls_from_text
 from backend.library import lock_user, tools_for
 from backend.models import ReelItem, ReelPersonal, WebhookEvent
 
-COMMAND = re.compile(r"/?(latest|random|stats|tools|help|search|note)(?:\s+(.+))?", re.I | re.S)
+COMMAND = re.compile(r"/?(latest|random|stats|tools|help|search|note|menu|cancel)(?:\s+(.+))?", re.I | re.S)
 HELP = ("ReelDex commands\nlatest · last 3 saves\nsearch <words> · find a reel\ntools · top tools\n"
         "random · revisit one\nstats · vault totals\nhelp · this list\n\n"
         "Add a note with a reel, reply to its share with “note …”, or send “note #123 your text”.")
 CHOOSE = "Which reel? Send “latest” for reel numbers, then “note #123 your text”. I haven’t saved a note."
+
+
+def interpret(action, text, pending, reply_mid):
+    """Only a recognized button can start a note. Never guess a reel from recency."""
+    if action and action.startswith("note:"):
+        return "prompt", action
+    command = action or text
+    parsed = COMMAND.fullmatch(command)
+    if parsed and (not pending or not parsed[2] or parsed[1].lower() in ("search", "note")):
+        cmd = parsed[1].lower()
+        if cmd == "cancel":
+            return "text", "Cancelled." if pending else "Nothing pending."
+        if cmd == "menu":
+            return "command", "help"
+        if cmd == "search" and not parsed[2]:
+            return "prompt", "search"
+        return "command", command
+    if pending and text and not reply_mid and not re.search(r"https?://|www\.|^/|^rm_", text, re.I):
+        if pending == "search":
+            return "command", f"search {text}"
+        if pending.startswith("note:"):
+            return "command", f"note #{pending.split(':')[1]} {text}"
+    return None
 
 
 def recent(timestamp):

@@ -30,7 +30,7 @@ def test_commands_and_private_notes(client, db, monkeypatch):
     user = make(db, "616161")
     other = make(db, "616162")
     sent = []
-    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, text: sent.append((sender, text)))
+    monkeypatch.setattr(routes, "send_instagram_dm_sync", lambda sender, text, buttons=None: sent.append((sender, text)))
     link = "https://www.instagram.com/reel/REEL001/"
     event(client, "single", "note visit later", urls=[link])
     reel = db.query(ReelItem).filter_by(user_id=user.id).one()

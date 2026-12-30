@@ -17,7 +17,8 @@ from sqlalchemy import desc, or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import get_db
-from backend import dm_commands
+from backend import dm_commands, dm_prompts
+from backend.instagram_menu import buttons, saved_buttons
 from backend.models import CollectionShare
 from backend.models import ProductCount, ReelPersonal, RevisitCount, SavedSearch, ToolPreference
 from backend.discovery import Scope, scoped_reels, search_owned
@@ -251,7 +252,7 @@ def reply_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: s
         msg = (
             f"{head}🏷️ [{reel.category or 'General Knowledge'}]\n\n🔗 View summary & transcript:\n{link}"
         )
-    sent = send_instagram_dm_sync(sender_id, msg)
+    sent = send_instagram_dm_sync(sender_id, msg, saved_buttons(reel.id))
     reel.dm_replied = sent
     if sent and first_tip and user:
         user.share_tip_sent_at = datetime.datetime.utcnow()
@@ -1445,7 +1446,8 @@ def claim_message(db: Session, key: Optional[str], window: Optional[datetime.tim
 def first_reel_ack(sender_id: str):
     # A failed acknowledgement must never cancel the background save that follows.
     try:
-        send_instagram_dm_sync(sender_id, "Got it! I’ll send your ReelDex link here when it’s ready.")
+        send_instagram_dm_sync(sender_id, "Got it! 👋 Welcome to ReelDex. I’ll send your private link here "
+                                          "when it’s ready. Send menu anytime for shortcuts.")
     except Exception as error:
         print(f"[Instagram Bot] First reply failed: {type(error).__name__}")
 
@@ -1506,6 +1508,7 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                 ).first()
                 if p_code:
                     target_user = p_code.user
+                    dm_prompts.consume(db, target_user)
                     if target_user.instagram_sender_id != sender_id:
                         leave_discover(db, target_user.id)
                     for old_u in db.query(User).filter(User.instagram_sender_id == sender_id, User.id != target_user.id).all():
@@ -1543,11 +1546,23 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
 
             # 2. User for this sender
             user, first_contact = instagram_user(db, sender_id)
-            if not reel_urls and not item.get("shared_post") and dm_commands.COMMAND.fullmatch(message_text):
-                if settings.META_APP_SECRET and item.get("message_id") and dm_commands.recent(item.get("timestamp")):
-                    reply = dm_commands.command_reply(db, user, message_text, item.get("reply_mid"), vault_link)
-                    background_tasks.add_task(send_instagram_dm_sync, sender_id, reply)
-                continue
+            trusted = settings.META_APP_SECRET and item.get("message_id") and dm_commands.recent(item.get("timestamp"))
+            pending = dm_prompts.consume(db, user) if trusted else None
+            if not reel_urls and not item.get("shared_post") and not item.get("has_attachment"):
+                action = item.get("action")
+                if not trusted and (action or dm_commands.COMMAND.fullmatch(message_text)):
+                    continue
+                if trusted:
+                    result = dm_commands.interpret(action, message_text, pending, item.get("reply_mid"))
+                    if result:
+                        kind, value = result
+                        if kind == "prompt":
+                            dm_prompts.start(db, user, value, background_tasks, send_instagram_dm_sync)
+                        else:
+                            reply = (value if kind == "text" else dm_commands.command_reply(
+                                db, user, value, item.get("reply_mid"), vault_link))
+                            background_tasks.add_task(send_instagram_dm_sync, sender_id, reply, buttons())
+                        continue
             if first_contact and reel_urls and settings.INSTAGRAM_PAGE_ACCESS_TOKEN:
                 background_tasks.add_task(first_reel_ack, sender_id)
             if not user.instagram_username:
@@ -1590,7 +1605,8 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                     audio_was_missing = bool(existing and existing.status == "completed" and speech_flags(existing)["audio_missing"])
                     if existing and existing.status != "failed" and not audio_was_missing:
                         # Already in their vault: say so instead of staying silent
-                        background_tasks.add_task(send_instagram_dm_sync, sender_id, already_saved_message(user, existing))
+                        background_tasks.add_task(send_instagram_dm_sync, sender_id, already_saved_message(user, existing),
+                                                  saved_buttons(existing.id))
                         continue
                     if existing:
                         existing.reel_url = clean_url
@@ -1625,16 +1641,13 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
             elif not message_text or "http" in message_text.lower():
                 if first_contact:
                     background_tasks.add_task(send_instagram_dm_sync, sender_id,
-                                              "Hi! Send an Instagram reel or post link here to save it in ReelDex.")
+                                              "👋 Welcome to ReelDex! Send an Instagram reel or post link here to save it. Send menu for shortcuts.", buttons())
             elif first_contact or not any(word in message_text.lower() for word in ("reeldex", "saved to your")):
-                await send_instagram_dm(sender_id, (
-                    "👋 Hi! Share or send any Instagram Reel here.\n\n"
-                    "✨ ReelDex will automatically:\n"
-                    "• Transcribe spoken audio & summarize key takeaways\n"
-                    "• Categorize & save it to your searchable Vault\n"
-                    "• Let you Ask AI questions across all your saved Reels\n\n"
-                    f"👉 Open your Vault:\n{vault_link(user)}"
-                ))
+                background_tasks.add_task(send_instagram_dm_sync, sender_id, (
+                    "👋 Welcome to ReelDex! Share a reel here and I’ll save it with a summary and a private link.\n\n"
+                    "Tap a shortcut below or send menu anytime.\n\n"
+                    f"🔗 Your vault · Keep this link private\n{vault_link(user)}"
+                ), buttons())
 
         # Someone is active again: a good moment to send replies Instagram held back
         background_tasks.add_task(send_missed_replies)
