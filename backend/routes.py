@@ -17,7 +17,7 @@ from sqlalchemy import desc, or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import get_db
-from backend import dm_commands, dm_prompts, dm_tips
+from backend import dm_commands, dm_failures, dm_prompts, dm_tips
 from backend.instagram_menu import buttons, saved_buttons
 from backend.models import CollectionShare
 from backend.models import ProductCount, ReelPersonal, RevisitCount, SavedSearch, ToolPreference
@@ -138,7 +138,7 @@ def reel_card(r: ReelItem) -> Dict[str, Any]:
         "tags": r.tags or [],
         "action_items": r.action_items or [],
         "status": r.status,
-        "error_message": r.error_message,
+        "error_message": dm_failures.vault_error(r.error_message) if r.status == "failed" else r.error_message,
         "created_at": (r.saved_at or r.created_at).isoformat() if r.saved_at or r.created_at else "",
         "slide_count": len(r.slides or []),
         "has_music_fingerprints": bool(r.has_music_fingerprints),
@@ -272,10 +272,7 @@ def reply_failed_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], so
         return
     try:
         user = db.query(User).filter(User.id == reel.user_id).first() if reel.user_id else None
-        msg = (
-            "😕 I couldn't save this reel. It may be private, removed, or Instagram blocked the download.\n\n"
-            f"You can retry it from your vault:\n{vault_link(user, reel.id)}"
-        )
+        msg = dm_failures.failure_dm(reel.error_message, vault_link(user, reel.id))
         reel.dm_replied = send_instagram_dm_sync(sender_id, msg)
         if not reel.dm_replied:
             reel.dm_failed_at = datetime.datetime.utcnow()  # caught up by send_missed_replies
@@ -293,18 +290,29 @@ def catch_up_message(user: Optional[User], reels: List[ReelItem]) -> str:
     saved = [r for r in reels if r.status == "completed"]
     failed = [r for r in reels if r.status == "failed"]
     lines = ["Sorry for the slow reply!"]
+    if len(reels) == 1 and failed:
+        reel = failed[0]
+        return lines[0] + "\n\n" + dm_failures.failure_dm(reel.error_message, vault_link(user, reel.id))
     if saved:
         titles = [f"• {(r.title or 'Instagram reel')[:60]}" for r in saved[:3]]
         more = f"\n…and {len(saved) - 3} more" if len(saved) > 3 else ""
         noun = "reel" if len(saved) == 1 else "reels"
         lines.append(f"✅ I saved the {len(saved)} {noun} you sent:\n" + "\n".join(titles) + more)
     if failed:
-        lines.append(f"😕 {len(failed)} couldn't be saved. You can retry {'it' if len(failed) == 1 else 'them'} in your vault.")
+        reasons = [f"• #{r.id} · {dm_failures.explain(r.error_message).reason}" for r in failed[:3]]
+        if len(failed) > 3:
+            reasons.append(f"…and {len(failed) - 3} more. See details in your vault.")
+        lines.append(f"😕 {len(failed)} couldn't be saved.\n" + "\n".join(reasons))
     if len(reels) == 1 and saved:
         lines.append(f"🔗 Open your reel:\n{vault_link(user, saved[0].id)}")
     else:
         lines.append(f"🔗 Open your vault:\n{vault_link(user)}")
-    return "\n\n".join(lines)
+    message = "\n\n".join(lines)
+    if saved and failed and len(message.encode("utf-8")) > 1000:
+        # Long titles can crowd out the reasons and the private vault link.
+        lines[1] = f"✅ Saved to your vault · {len(saved)}"
+        message = "\n\n".join(lines)
+    return message
 
 
 def send_missed_replies() -> int:
