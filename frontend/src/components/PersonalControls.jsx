@@ -3,10 +3,10 @@ import { Bookmark, LockKeyhole, Pencil, Star } from 'lucide-react';
 import { Highlight } from './Passage';
 import { linkify } from '../lib/format';
 
-export function Favourite({ active, disabled, onChange, noun = 'reel' }) {
+export function Favourite({ active, onChange, noun = 'reel' }) {
   const label = (active ? 'Remove ' : 'Add ') + noun + (active ? ' from favourites' : ' to favourites');
   return (
-    <button type="button" title={label} aria-label={label} aria-pressed={active} disabled={disabled}
+    <button type="button" title={label} aria-label={label} aria-pressed={active}
       className="shrink-0 w-9 h-9 grid place-items-center rounded-full hover:bg-current/10 disabled:opacity-50"
       onClick={e => { e.stopPropagation(); onChange(!active); }}>
       <Star size={19} fill={active ? 'currentColor' : 'none'} />
@@ -16,7 +16,7 @@ export function Favourite({ active, disabled, onChange, noun = 'reel' }) {
 
 export function ReelStar({ library, id }) {
   const row = library?.reels?.[id];
-  return row && <Favourite active={row.favourite} disabled={library.busy[id]}
+  return row && <Favourite active={row.favourite}
     onChange={favourite => library.edit(id, { favourite })} />;
 }
 

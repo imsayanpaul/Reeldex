@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { previewSteps } from '../src/lib/previewSteps.js';
+import { previewSteps, previewTools } from '../src/lib/previewSteps.js';
 
 const reels = {
   7: { note: 'Keep this', steps: [{ key: 'a', done: false, kept: true }, { key: 'b', done: false }] },
@@ -27,6 +27,21 @@ test('bookmark changes are immediate and independent of pending checkmarks', () 
   assert.deepEqual(preview[7].steps[0], { key: 'a', done: true, kept: false });
   assert.equal(previewSteps(preview, [restore], 'owner')[7].steps[0].kept, true);
   assert.equal(previewSteps(reels, clicks.slice(0, 1), 'owner')[7].steps[0].kept, true);
+});
+
+test('stars toggle immediately and stay isolated from tool and checklist writes', () => {
+  const star = favourite => ({ token: 'owner', id: 7, body: { favourite } });
+  const tools = [{ key: 'figma.com', favourite: false, tried: false }];
+  const mark = { token: 'owner', body: { tool_key: 'figma.com', favourite: true } };
+  const tried = { token: 'owner', body: { tool_key: 'figma.com', tried: true } };
+  const changes = [star(true), toggle('a', true), mark, tried];
+  const preview = previewSteps(reels, changes, 'owner');
+  assert.equal(preview[7].favourite, true);
+  assert.equal(preview[7].steps[0].done, true);
+  assert.equal(previewSteps(reels, [...changes, star(false)], 'owner')[7].favourite, false);
+  assert.deepEqual(previewTools(tools, changes, 'owner'), [{ key: 'figma.com', favourite: true, tried: true }]);
+  assert.equal(previewTools(tools, [tried], 'owner')[0].favourite, false);
+  assert.equal(previewTools(tools, changes, 'other'), tools);
 });
 
 test('older replies cannot undo a newer tap, and failed saves roll back independently', () => {

@@ -36,6 +36,9 @@ export function consumeLaunchParams() {
   const token = params.get('token');
   if (token && token !== getToken()) {
     // Don't preview the previous account's library while the new one loads.
+    try {
+      for (const key of ['reeldex_chat', 'reeldex_chat_id', 'reeldex_chat_scope']) sessionStorage.removeItem(key);
+    } catch { /* private mode */ }
     storage.remove(REELS_KEY);
     storage.remove(COLLECTIONS_KEY);
     storage.remove(NAME_KEY);

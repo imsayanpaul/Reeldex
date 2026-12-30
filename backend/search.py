@@ -152,7 +152,7 @@ def sanitize_ai_response(text: str) -> str:
 
     return cleaned.strip()
 
-def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], history: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], history: Optional[List[Dict[str, Any]]] = None, *, scope=None) -> Dict[str, Any]:
     """
     RAG (Retrieval-Augmented Generation) Chat Engine:
     Answers a user's question by synthesizing information across their saved reels library.
@@ -164,7 +164,7 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
             "citations": []
         }
 
-    clean_question = user_question.strip().lower()
+    clean_question = (scope or "vault") + ":" + user_question.strip().lower()
 
     is_followup = bool(history)
 
@@ -183,7 +183,13 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
 
     sources = {}
     blocks = []
-    for idx, (_, doc, passage) in enumerate(candidates(user_question, reels_context, history), 1):
+    ranked = candidates(user_question, reels_context, history)
+    if scope:
+        # Queries like "compare these" lack topic keywords. Include each selected
+        # source without ever widening to the unfiltered vault.
+        used = {doc["id"] for _, doc, _ in ranked}
+        ranked.extend((0, doc, None) for doc in reels_context if doc["id"] not in used)
+    for idx, (_, doc, passage) in enumerate(ranked[:20], 1):
         excerpt = passage["text"] if passage else ""
         lines = [f"[S{idx}] {doc['title']} by {doc.get('author') or 'unknown'}",
                  excerpt, (doc.get("summary") or "")[:400], (doc.get("full_text") or "")[:500],
@@ -208,6 +214,18 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
         "transcript passage or slide. No ellipses, translation or paraphrase in the quote. "
         "No URLs, headings or extra prose. Use only the current source IDs. If insufficient, output NO_EVIDENCE."
     )
+    if scope:
+        system_prompt += (
+            " Answer only about the current source set. Prior messages provide context, not evidence. "
+            "When asked for a plan, write ordered actionable steps, one verifiable step per bullet."
+        )
+    if scope == "selection":
+        system_prompt += (
+            " Compare all selected sources. Identify each by title or creator. Contrast concrete advice, "
+            "using separate cited bullets for each side. For genuinely incompatible instructions, start "
+            "both bullets with **Conflict**. Distinguish different contexts from contradictions. "
+            "Do not invent disagreement. Omit a source if it offers no support."
+        )
     user_prompt = f"Question: {user_question}\n\nSaved sources:\n" + "\n---\n".join(blocks)
 
     api_key = settings.GROQ_API_KEY
@@ -223,6 +241,8 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
         for h in history[-4:]:
             r = h.get("role")
             c = h.get("content")
+            if scope and r == "assistant":
+                continue  # old answers may refer to reels that have since left the collection
             if r in ["user", "assistant"] and c:
                 # Trim assistant message to avoid context overload
                 messages_payload.append({"role": r, "content": c[:1500]})
@@ -279,6 +299,10 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
     if not answer:
         return {"answer": "Ask Dex is temporarily unavailable. Please try again.", "citations": []}
     result = cited_answer(re.sub(r"<think(?:ing)?>.*?</think(?:ing)?>", "", answer, flags=re.S | re.I), sources)
+    if scope == "selection" and result["citations"]:
+        covered = {cite["reel_id"] for cite in result["citations"]}
+        if len(covered) < len(reels_context):
+            result["answer"] += f"\n\nVerified evidence from {len(covered)} of {len(reels_context)} selected reels. The other sources could not be verified."
     if not is_followup and result["citations"]:
         reel_ids_key = ",".join(str(r.get("id")) for r in sorted(reels_context, key=lambda x: x.get("id") or 0))
         cache_key = hashlib.md5(f"{clean_question}::{reel_ids_key}".encode()).hexdigest()

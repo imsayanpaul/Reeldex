@@ -8,7 +8,7 @@ export function countOutcome(event) {
   return api('/outcome', { method: 'POST', body: { event } });
 }
 
-export function useVaultSearch(reels, query, filters, fresh, onOpen) {
+export function useVaultSearch(reels, query, filters, fresh, onOpen, version = reels) {
   const text = query.trim().toLowerCase();
   const [response, setResponse] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -30,15 +30,15 @@ export function useVaultSearch(reels, query, filters, fresh, onOpen) {
       try {
         const hits = await api('/reels/search', { method: 'POST', body: { query: text }, signal: request.signal });
         if (!Array.isArray(hits)) throw new Error('Invalid search response');
-        if (!request.signal.aborted && token === getToken()) setResponse({ text, token, reels, attempt, hits });
+        if (!request.signal.aborted && token === getToken()) setResponse({ text, token, version, attempt, hits });
       } catch {
-        if (!request.signal.aborted && token === getToken()) setResponse({ text, token, reels, attempt, error: true });
+        if (!request.signal.aborted && token === getToken()) setResponse({ text, token, version, attempt, error: true });
       }
     }, 300);
     return () => { clearTimeout(timer); request.abort(); };
-  }, [text, reels, token, attempt]);
+  }, [text, version, token, attempt]);
 
-  const current = response?.text === text && response.token === token && response.reels === reels && response.attempt === attempt ? response : null;
+  const current = response?.text === text && response.token === token && response.version === version && response.attempt === attempt ? response : null;
   const results = useMemo(() => {
     if (!text) return reels;
     const terms = text.split(/\s+/);

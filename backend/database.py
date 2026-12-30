@@ -57,6 +57,10 @@ def get_db():
 # Columns added after the first release. Each ALTER runs in its own transaction
 # and fails harmlessly when the column already exists (SQLite has no IF NOT EXISTS).
 _ADDED_COLUMNS = [
+    ("saved_chats", "scope", "JSON"),
+    ("reel_personal", "opened_at", "TIMESTAMP"),
+    ("reel_personal", "dismissed", "BOOLEAN"),
+    ("reel_personal", "snoozed_until", "TIMESTAMP"),
     ("reels", "collection_id", "INTEGER"),
     ("users", "last_seen_at", "TIMESTAMP"),
     ("users", "username_lookup_failed_at", "TIMESTAMP"),
@@ -83,7 +87,7 @@ def run_migrations():
             conn.execute(text("SELECT pg_advisory_xact_lock(73353639)"))
         new_credentials = is_postgres and not inspect(conn).has_table("instagram_credentials")
         new_counts = is_postgres and not inspect(conn).has_table("product_counts")
-        private_tables = [name for name in ("reel_personal", "tool_preferences")
+        private_tables = [name for name in ("reel_personal", "tool_preferences", "saved_searches")
                           if is_postgres and not inspect(conn).has_table(name)]
         Base.metadata.create_all(bind=conn)
         for name in private_tables:

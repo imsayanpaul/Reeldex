@@ -129,6 +129,7 @@ class SavedChat(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     title = Column(String(200), nullable=False)
+    scope = Column(JSON, nullable=True)
     messages = Column(JSON, default=list)  # [{"role": "user"|"assistant", "content": str, "citations": [...]}]
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
@@ -202,6 +203,17 @@ class ReelPersonal(Base):
     favourite = Column(Boolean, nullable=False, default=False)
     note = Column(Text, nullable=False, default="")
     steps = Column(JSON, nullable=False, default=dict)
+    opened_at = Column(DateTime)
+    dismissed = Column(Boolean)
+    snoozed_until = Column(DateTime)
+
+
+class SavedSearch(Base):
+    __tablename__ = "saved_searches"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    query = Column(String(200), nullable=False)
 
 
 class ToolPreference(Base):

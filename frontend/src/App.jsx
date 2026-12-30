@@ -45,6 +45,7 @@ function useRoute() {
   return [route, go];
 }
 
+const SCOPE_KEY = 'reeldex_chat_scope';
 const CHAT_KEY = 'reeldex_chat';
 const CHAT_ID_KEY = 'reeldex_chat_id';
 const loadChat = () => {
@@ -60,6 +61,9 @@ export default function App() {
   const visits = useVisits(vault, route);
   // On a direct link, paint the sheet before mounting hundreds of cached cards.
   const showVault = useDeferredValue(true, !route.reel);
+  const [scope, setScope] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(SCOPE_KEY)) || null; } catch { return null; }
+  });
   const [messages, setMessages] = useState(loadChat);
   const [chatId, setChatId] = useState(loadChatId); // set once the open chat is saved
   const [pairOpen, setPairOpen] = useState(false);
@@ -76,6 +80,18 @@ export default function App() {
       else sessionStorage.removeItem(CHAT_ID_KEY);
     } catch { /* private mode */ }
   }, [chatId]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem(SCOPE_KEY, JSON.stringify(scope)); } catch { /* private mode */ }
+  }, [scope]);
+
+  const startScoped = next => {
+    setMessages([]);
+    setChatId(null);
+    setScope(next);
+    go({ view: 'ask' });
+    window.scrollTo(0, 0);
+  };
 
   // Celebrate the moment Instagram gets linked
   const linked = vault.session?.is_instagram_linked;
@@ -121,13 +137,13 @@ export default function App() {
 
       <main>
         {route.view === 'vault' && showVault && (
-          <VaultView vault={vault} visits={visits} reelOpen={!!route.reel} onOpen={openReel} onMove={onMove} onAddToCollection={onAddToCollection} onLink={() => setPairOpen(true)} />
+          <VaultView onAsk={startScoped} vault={vault} visits={visits} reelOpen={!!route.reel} onOpen={openReel} onMove={onMove} onAddToCollection={onAddToCollection} onLink={() => setPairOpen(true)} />
         )}
         {route.view === 'collections' && (
-          <CollectionsView vault={vault} collectionId={route.collectionId} onOpenCollection={openCollection} onOpen={openReel} onMove={onMove} />
+          <CollectionsView onAsk={startScoped} vault={vault} collectionId={route.collectionId} onOpenCollection={openCollection} onOpen={openReel} onMove={onMove} />
         )}
         {route.view === 'ask' && (
-          <AskDex messages={messages} setMessages={setMessages} chatId={chatId} setChatId={setChatId} onOpen={openReel} reelCount={vault.stats.reels} />
+          <AskDex key={JSON.stringify(scope)} scope={scope} setScope={setScope} messages={messages} setMessages={setMessages} chatId={chatId} setChatId={setChatId} onOpen={openReel} reelCount={vault.stats.reels} />
         )}
         {route.view === 'admin' && (
           <Suspense fallback={<div className="rd-wrap py-20"><Loader2 className="animate-spin text-white/60" /></div>}>
@@ -138,7 +154,7 @@ export default function App() {
 
       <TabBar view={route.view} onView={setView} />
 
-      {route.reel && <ReelDetail key={route.reel} reelId={route.reel} match={route.match} initialSlide={route.slide} vault={vault} onClose={closeReel} onMove={onMove} />}
+      {route.reel && <ReelDetail onOpen={openReel} onAsk={startScoped} key={route.reel} reelId={route.reel} match={route.match} initialSlide={route.slide} vault={vault} onClose={closeReel} onMove={onMove} />}
 
       <CollectionPicker
         open={!!move}

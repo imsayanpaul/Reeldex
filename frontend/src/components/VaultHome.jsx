@@ -77,7 +77,7 @@ export function SearchBar({ query, change, reels, collections, filters, setFilte
   );
 }
 
-export function VaultHome({ vault, children, fresh, filters, setFilters, recent, onOpen, saveBar, onLink, browsing }) {
+export function VaultHome({ vault, children, rediscovery, fresh, filters, setFilters, recent, onOpen, saveBar, onLink, browsing }) {
   const [saving, setSaving] = useState(false);
   const [resume, setResume] = useState(false);
   const { reels, session, stats } = vault;
@@ -123,6 +123,7 @@ export function VaultHome({ vault, children, fresh, filters, setFilters, recent,
               </button>
             ))}
           </div>
+          {rediscovery}
         </>}
       </div>
     </section>

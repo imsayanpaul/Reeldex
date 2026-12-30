@@ -21,6 +21,7 @@ from backend.database import run_migrations
 from backend.routes import router as api_router
 from backend.admin import router as admin_router
 from backend.library import router as library_router
+from backend.discovery import router as discovery_router
 
 # Create tables and add any newer columns
 run_migrations()
@@ -78,11 +79,13 @@ app.add_middleware(
 app.include_router(api_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(library_router, prefix="/api")
+app.include_router(discovery_router, prefix="/api")
 
 @app.get("/privacy")
 def privacy_policy():
     return {
         "title": "Privacy Policy for ReelDex",
+        "discovery": "Saved searches, last opened dates, dismissals and snoozes are private to your account. Saved chats keep their source selection and checklist progress. Similarity uses existing reel text and tools.",
         "personal": "Reel favourites, notes, checklist progress, saved steps and tool preferences sync with your account. Your private notes are searchable in your vault and excluded from Ask Dex prompts.",
         "usage": "This browser remembers recent reel IDs for your account. We count daily search outcomes and answer ratings without storing queries or account IDs in these counters.",
         "description": "ReelDex processes Instagram messages and saves reels, transcripts, and summaries in your vault. We keep non-playable audio fingerprints with supported reels and delete the temporary audio after processing. Only when you request music identification do we send fingerprints to Shazam and save matches with the reel. We do not retain audio or fingerprints from clips you choose for a lookup. We do not sell your information.",

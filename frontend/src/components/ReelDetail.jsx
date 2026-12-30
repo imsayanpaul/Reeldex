@@ -8,6 +8,7 @@ import {
 import { ConfirmDialog, useOverlay } from './Dialog';
 import { Thumb } from './ReelCard';
 import { ReelMusic } from './ReelMusic';
+import { Similar } from './Discovery';
 import { PersonalControls, StepRow } from './PersonalControls';
 import { Highlight } from './Passage';
 
@@ -59,7 +60,7 @@ function ReelSkeleton() {
   );
 }
 
-export function ReelDetail({ reelId, initialSlide, match, vault, onClose, onMove }) {
+export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, onClose, onMove }) {
   // The sheet is already open on arrival. Animate only in-app opens.
   const [enterAnimation] = useState(vault.ready ? '' : ' animate-none');
   const listReel = vault.reels.find((r) => r.id === reelId);
@@ -201,6 +202,8 @@ export function ReelDetail({ reelId, initialSlide, match, vault, onClose, onMove
                 </div>
               </div>
 
+              {data.status === 'completed' && <button className="rd-btn rd-btn-sm rd-btn-blue mt-5"
+                onClick={() => onAsk({ kind: 'reel', id: reelId, label: data.title || 'Saved reel' })}>Ask this reel</button>}
               <PersonalControls id={reelId} library={vault.library} match={match} />
 
               {pending && (
@@ -310,6 +313,8 @@ export function ReelDetail({ reelId, initialSlide, match, vault, onClose, onMove
                       </ol>
                     </Section>
                   )}
+
+                  <Similar id={reelId} visit={vault.library.visit} onOpen={onOpen} />
 
                   {slides.length > 0 && (
                     <Section title="Slide text">

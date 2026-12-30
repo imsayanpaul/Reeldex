@@ -70,13 +70,15 @@ jobs:
           assert client.get("/api/reels").status_code == 401, "reels must require login"
           assert "verify_token" not in client.get("/api/config").json(), "config leaks a secret"
           tables = set(inspect(engine).get_table_names())
-          missing = {"users", "reels", "transcripts", "collections", "saved_chats", "webhook_events", "reel_personal", "tool_preferences"} - tables
+          missing = {"users", "reels", "transcripts", "collections", "saved_chats", "webhook_events", "reel_personal", "tool_preferences", "saved_searches"} - tables
           assert not missing, f"tables not created: {missing}"
           assert client.get("/api/library").status_code == 401
           assert "author_handle" in {col["name"] for col in inspect(engine).get_columns("reels")}
+          assert "scope" in {col["name"] for col in inspect(engine).get_columns("saved_chats")}
+          assert "snoozed_until" in {col["name"] for col in inspect(engine).get_columns("reel_personal")}
           if engine.dialect.name == "postgresql":
               with engine.connect() as conn:
-                  for table in ("reel_personal", "tool_preferences"):
+                  for table in ("reel_personal", "tool_preferences", "saved_searches"):
                       assert conn.exec_driver_sql(f"SELECT relrowsecurity FROM pg_class WHERE oid = '{table}'::regclass").scalar()
           print(f"OK on {engine.dialect.name}")
           EOF

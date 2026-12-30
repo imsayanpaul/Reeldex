@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowUpRight, ListPlus, Pencil, Plus, Trash2 } from 'lucide-
 import { toast } from 'sonner';
 import { assetUrl } from '../lib/api';
 import { ConfirmDialog, PromptDialog, ReelPicker } from './Dialog';
+import { SmartCollections } from './Discovery';
 import { ReelCard } from './ReelCard';
 
 function Collage({ thumbs }) {
@@ -18,8 +19,9 @@ function Collage({ thumbs }) {
   );
 }
 
-export function CollectionsView({ vault, collectionId, onOpenCollection, onOpen, onMove }) {
+export function CollectionsView({ vault, onAsk, collectionId, onOpenCollection, onOpen, onMove }) {
   const { collections, reels } = vault;
+  const [smart, setSmart] = useState(false);
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -63,6 +65,8 @@ export function CollectionsView({ vault, collectionId, onOpenCollection, onOpen,
               <h1 className="rd-display text-[clamp(48px,9vw,112px)] break-words">{current.name}</h1>
             </div>
             <div className="flex flex-wrap gap-2">
+              <button className="rd-btn rd-btn-ink" disabled={!members.length}
+                onClick={() => onAsk({ kind: 'collection', id: current.id, label: current.name })}>Ask this collection</button>
               <button type="button" className="rd-btn rd-btn-blue" onClick={() => setPicking(true)}><ListPlus size={17} /> Add or remove reels</button>
               <button type="button" className="rd-btn rd-btn-line" onClick={() => setRenaming(true)}><Pencil size={15} /> Rename</button>
               <button type="button" className="rd-btn rd-btn-line text-[var(--red)]" onClick={() => setDeleting(true)} aria-label="Delete collection"><Trash2 size={15} /></button>
@@ -118,12 +122,16 @@ export function CollectionsView({ vault, collectionId, onOpenCollection, onOpen,
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div>
             <div className="rd-mono text-black/55 mb-3">{collections.length} collection{collections.length === 1 ? '' : 's'}</div>
-            <h1 className="rd-display text-[clamp(52px,9vw,112px)]">Collections</h1>
+            <h1 className="rd-display text-[clamp(38px,9vw,112px)]">Collections</h1>
           </div>
           <button type="button" className="rd-btn rd-btn-blue self-start md:self-auto" onClick={() => setCreating(true)}><Plus size={17} /> New collection</button>
         </div>
 
-        {collections.length === 0 ? (
+        <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="Collection types">
+          <button className={'rd-btn rd-btn-sm ' + (smart ? 'rd-btn-line' : 'rd-btn-blue')} aria-pressed={!smart} onClick={() => setSmart(false)}>My folders</button>
+          <button className={'rd-btn rd-btn-sm ' + (smart ? 'rd-btn-blue' : 'rd-btn-line')} aria-pressed={smart} onClick={() => setSmart(true)}>Smart collections</button>
+        </div>
+        {smart ? <SmartCollections vault={vault} onAsk={onAsk} onOpen={onOpen} onMove={onMove} /> : collections.length === 0 ? (
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rd-card is-blue" style={{ cursor: 'default', minHeight: 220 }}>
               <span className="rd-pill self-start">Tip</span>

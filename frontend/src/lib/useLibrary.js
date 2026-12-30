@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from './api';
 import { getToken } from './session';
-import { previewSteps } from './previewSteps';
+import { previewSteps, previewTools } from './previewSteps';
 
 // Private fields stay in memory, outside the persistent card and transcript caches.
 export function useLibrary(token, reels) {
@@ -47,7 +47,8 @@ export function useLibrary(token, reels) {
   const save = async (key, path, body, merge) => {
     if (!token || token !== getToken()) return false;
     const previous = pending.current.get(key);
-    const toggle = body.step_key && (typeof body.done === 'boolean' || typeof body.kept === 'boolean');
+    const toggle = typeof body.favourite === 'boolean' || typeof body.tried === 'boolean' ||
+      body.step_key && (typeof body.done === 'boolean' || typeof body.kept === 'boolean');
     if (previous && !toggle) return false;
     if (request.current) {
       request.current.abort();
@@ -69,7 +70,8 @@ export function useLibrary(token, reels) {
       } catch (error) {
         if (error.status === 409) deferred.current = true;
         if (token === getToken()) {
-          const message = body.kept !== undefined ? 'Couldn’t update bookmark. ' : 'Couldn’t save step. ';
+          const message = body.favourite !== undefined ? 'Couldn’t update favourites. ' :
+            body.tried !== undefined ? 'Couldn’t update tool. ' : body.kept !== undefined ? 'Couldn’t update bookmark. ' : 'Couldn’t save step. ';
           toast.error(toggle ? message + error.message : error.message);
         }
         return false;
@@ -92,11 +94,24 @@ export function useLibrary(token, reels) {
     }
   };
 
+  const visit = useCallback(async id => {
+    if (!token || getToken() !== token) return [];
+    const data = await api('/discovery/reels/' + id + '/visit', { method: 'POST' });
+    if (getToken() !== token) return [];
+    const opened = new Date().toISOString();
+    setSnapshot(prev => prev?.token === token ? { ...prev, reminders: {
+      ...prev.reminders, [id]: { ...prev.reminders?.[id], opened },
+    } } : prev);
+    return data.related || [];
+  }, [token]);
+
   const current = snapshot?.token === token && token === getToken() ? snapshot : null;
+  const visibleTools = useMemo(() => previewTools(current?.tools, changes, token), [current?.tools, changes, token]);
   const visibleReels = useMemo(() => previewSteps(current?.reels, changes, token), [current?.reels, changes, token]);
   return {
     ready: !!current, error: !!token && failed === token, refresh, busy,
-    reels: visibleReels, tools: current?.tools,
+    visit, reminders: current?.reminders, searches: current?.searches,
+    reels: visibleReels, tools: visibleTools,
     edit: (id, body) => save(id, 'reels/' + id, body, (prev, data) =>
       ({ ...prev, reels: { ...prev.reels, [id]: data } })),
     editTool: (tool, body) => save(tool.key, 'tools', { ...body, tool_key: tool.key, source_id: tool.sources[0] },

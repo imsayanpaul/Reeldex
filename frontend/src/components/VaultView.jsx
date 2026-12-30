@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useVaultSearch } from '../lib/useVaultSearch';
 import { defaults, newIds } from '../lib/vaultSearch';
+import { Remember, SaveSearch } from './Discovery';
 import { Directory, VaultTabs } from './Directory';
 import { LibraryStatus } from './PersonalControls';
 import { VaultHome, SearchBar } from './VaultHome';
@@ -61,7 +62,7 @@ function Stat({ icon: Icon, value, label }) {
   );
 }
 
-export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToCollection, onLink }) {
+export function VaultView({ vault, onAsk, visits, reelOpen, onOpen, onMove, onAddToCollection, onLink }) {
   const { reels, syncState, stats, session, library } = vault;
   const [view, setView] = useState('Reels');
   const [directoryQuery, setDirectoryQuery] = useState('');
@@ -80,7 +81,11 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
 
   const setLayout = (v) => { setLayoutState(v); storage.set(VIEW_KEY, v); };
 
-  const { filtered: searched, openResult, pending, error, retry } = useVaultSearch(annotated, directory ? '' : query, filters, fresh, onOpen);
+  // A star or step click only changes local filters. Keep remote search results
+  // until the cards or searchable notes actually change.
+  const noteVersion = useMemo(() => JSON.stringify(annotated.map(r => r.personal?.note || '')), [annotated]);
+  const searchVersion = useMemo(() => ({ reels, noteVersion }), [reels, noteVersion]);
+  const { filtered: searched, openResult, pending, error, retry } = useVaultSearch(annotated, directory ? '' : query, filters, fresh, onOpen, searchVersion);
   const active = Object.keys(defaults).filter(k => filters[k] !== defaults[k]).length + cats.size;
   const clear = () => { setFilters(defaults); setCats(new Set()); };
   const search = <SearchBar query={query} change={setQuery} reels={reels} collections={vault.collections}
@@ -136,6 +141,7 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
         <VaultHome vault={vault} fresh={directory ? new Set() : fresh} filters={filters}
           setFilters={next => { setCats(new Set()); setQuery(''); setFilters(next); }}
           recent={visits.recent} onOpen={onOpen} saveBar={<SaveLinkBar onSave={vault.saveLink} />}
+          rediscovery={<Remember vault={vault} recent={visits.recent} onOpen={onOpen} />}
           onLink={onLink} browsing={!directory && !query && !active && !selecting}>
           <VaultTabs vault={vault} view={view} change={tab => {
             exitSelect();
@@ -144,7 +150,7 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
           }} />
           {directory ? <input type="search" className="rd-input text-black" placeholder={'Search ' + view.toLowerCase()}
             aria-label={'Search ' + view.toLowerCase()} value={directoryQuery} onChange={e => setDirectoryQuery(e.target.value)} /> :
-            <>{search}<LibraryStatus library={library} /></>}
+            <>{search}<SaveSearch query={query} library={library} /><LibraryStatus library={library} /></>}
         </VaultHome>
       ) : <>
       {/* Hero */}
@@ -284,8 +290,13 @@ export function VaultView({ vault, visits, reelOpen, onOpen, onMove, onAddToColl
       {/* Manage bar */}
       {selecting && (
         <div className="fixed z-[70] left-0 right-0 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] min-[900px]:bottom-0 px-3 pb-3">
-          <div className="mx-auto max-w-[760px] flex items-center gap-2 bg-[var(--ink)] text-white rounded-lg border border-white/15 shadow-2xl p-2 pl-4">
+          <div className="mx-auto max-w-[860px] flex flex-wrap items-center gap-2 bg-[var(--ink)] text-white rounded-lg border border-white/15 shadow-2xl p-2 pl-4">
             <span className="rd-label mr-auto">{selected.size} selected</span>
+            <button className="rd-btn rd-btn-sm rd-btn-white" disabled={selected.size < 2 || selected.size > 5 ||
+              reels.filter(r => selected.has(r.id) && r.status === 'completed').length !== selected.size}
+              onClick={() => onAsk({ kind: 'selection', ids: [...selected], label: selected.size + ' selected reels' })}>
+              Compare {selected.size < 2 || selected.size > 5 ? '2–5' : 'reels'}
+            </button>
             <button
               type="button"
               className="rd-btn rd-btn-ghost rd-btn-sm"

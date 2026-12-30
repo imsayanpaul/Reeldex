@@ -48,19 +48,18 @@ function Source({ reel, open }) {
 }
 
 function ToolCard({ item, library, byId, open }) {
-  const busy = library.busy[item.key];
   const update = body => library.editTool(item, body);
   const sources = item.sources.map(id => byId.get(id)).filter(Boolean);
   return <>
     <div className="flex items-center gap-2 justify-between">
       <span className="rd-label text-black/60">{item.category || 'Other'}</span>
-      <Favourite noun="tool" active={item.favourite} disabled={busy} onChange={favourite => update({ favourite })} />
+      <Favourite noun="tool" active={item.favourite} onChange={favourite => update({ favourite })} />
     </div>
     <h3 className="font-bold text-2xl leading-tight">{item.name}</h3>
     <p className="mt-2 mb-5 text-[15px] text-black/70">{item.purpose || (item.context ? 'Featured in “' + item.context + '”' : 'See the source reel for details.')}</p>
     <div className="mt-auto flex flex-wrap items-center gap-3 mb-4">
       <button type="button" className={'rd-btn rd-btn-sm ' + (item.tried ? 'rd-btn-blue' : 'rd-btn-line')}
-        aria-pressed={item.tried} onClick={() => update({ tried: !item.tried })} disabled={busy}>
+        aria-pressed={item.tried} onClick={() => update({ tried: !item.tried })}>
         {item.tried ? <><Check size={15} /> Tried</> : 'Mark tried'}
       </button>
       {item.website && <a className="inline-flex items-center gap-1 text-[var(--blue)] font-semibold text-sm hover:underline"

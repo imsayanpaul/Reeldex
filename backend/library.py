@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.auth import get_owned_reel, owned_reels, require_user, rate_limit
 from backend.database import get_db
-from backend.models import ReelItem, ReelPersonal, ToolPreference, User
+from backend.models import ReelItem, ReelPersonal, SavedSearch, ToolPreference, User
 
 def private_response(response: Response):
     response.headers["Cache-Control"] = "private, no-store"
@@ -128,7 +128,11 @@ def library(user: User = Depends(require_user), db: Session = Depends(get_db)):
             if not tools[key]["purpose"] and tool["purpose"]:
                 tools[key]["purpose"] = tool["purpose"]
             tools[key]["sources"].append(reel.id)
-    return {"reels": reels, "tools": list(tools.values())}
+    reminders = {rid: {"opened": row.opened_at, "dismissed": row.dismissed, "until": row.snoozed_until}
+                 for rid, row in notes.items() if rid in reels and (row.opened_at or row.dismissed or row.snoozed_until)}
+    searches = db.query(SavedSearch).filter_by(user_id=user.id).order_by(SavedSearch.id.desc())
+    return {"reels": reels, "tools": list(tools.values()), "reminders": reminders,
+            "searches": [{"id": s.id, "query": s.query} for s in searches]}
 
 
 class ReelEdit(BaseModel):

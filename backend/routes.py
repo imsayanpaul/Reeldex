@@ -17,8 +17,8 @@ from sqlalchemy import desc, or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import get_db
-from backend.models import ProductCount, ReelPersonal, ToolPreference
-from backend.passages import search_hits
+from backend.models import ProductCount, ReelPersonal, SavedSearch, ToolPreference
+from backend.discovery import Scope, scoped_reels, search_owned
 from backend.models import ReelItem, Transcript, User, PairingCode, Collection, SavedChat, WebhookEvent, Feedback, ActivityDay
 from backend.downloader import download_audio_from_reel, normalize_instagram_url, extract_shortcode
 from backend.carousel import (
@@ -609,6 +609,8 @@ class TranscribeRequest(BaseModel):
     url: str = Field(..., max_length=500)
 
 class AskChatRequest(BaseModel):
+    evidence_ids: list[int] | None = Field(None, min_length=1, max_length=30)
+    scope: Scope | None = None
     question: str = Field(..., min_length=1, max_length=1000)
     category: Optional[str] = None
     token: Optional[str] = None  # legacy: older clients sent the token in the body
@@ -813,8 +815,8 @@ def replace_cover_only_copies(db: Session, reel: ReelItem) -> int:
         ReelItem.id != reel.id, ReelItem.reel_url.like(f"{MEDIA_PREFIX}%"), or_(*owners),
     ).all()
     # Never silently delete a user's annotated save on a caption match.
-    annotated = {rid for rid, in db.query(ReelPersonal.reel_id).filter(
-        ReelPersonal.reel_id.in_([c.id for c in candidates]))} if candidates else set()
+    annotated = {row.reel_id for row in db.query(ReelPersonal).filter(
+        ReelPersonal.reel_id.in_([c.id for c in candidates])) if row.favourite or row.note or row.steps} if candidates else set()
     copies = [c for c in candidates if c.id not in annotated and caption_matches(c.caption, reel.caption)]
     if not copies:
         return 0
@@ -972,24 +974,7 @@ class VaultQuery(BaseModel):
 @router.post("/reels/search", dependencies=[Depends(rate_limit("vault-search", 90, 60))])
 def search_vault(req: VaultQuery, response: Response, user: User = Depends(require_user), db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "private, no-store"
-    # POST keeps private queries out of URL/access logs. Only return IDs and evidence.
-    rows = owned_reels(db, user).options(
-        joinedload(ReelItem.transcript), joinedload(ReelItem.collection),
-    ).order_by(desc(ReelItem.created_at)).all()
-
-    notes = dict(db.query(ReelPersonal.reel_id, ReelPersonal.note).filter_by(user_id=user.id).all())
-
-    def documents():
-        for reel in rows:
-            t = reel.transcript
-            yield {"id": reel.id, "title": reel.title, "author": reel.author, "note": notes.get(reel.id),
-                   "caption": reel.caption, "slides": reel.slides, "category": reel.category,
-                   "tags": reel.tags, "action_items": reel.action_items, "music_tracks": reel.music_tracks,
-                   "collection_name": reel.collection.name if reel.collection else None,
-                   "full_text": t.full_text if t else "", "segments": t.segments if t else [],
-                   "summary": t.summary if t else ""}
-
-    return search_hits(documents(), req.query)
+    return search_owned(db, user, req.query)
 
 
 @router.get("/reels")
@@ -1235,11 +1220,13 @@ def send_feedback(req: FeedbackRequest, user: User = Depends(require_user), db: 
 # --- Saved Ask Dex chats ---
 
 class ChatMessage(BaseModel):
+    checked: list[int] | None = Field(None, max_length=30)
     role: str = Field(..., pattern="^(user|assistant)$")
     content: str = Field(..., max_length=20000)
     citations: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=30)
 
 class SaveChatRequest(BaseModel):
+    scope: Scope | None = None
     title: Optional[str] = Field(None, max_length=200)
     messages: List[ChatMessage] = Field(..., min_length=1, max_length=200)
 
@@ -1250,6 +1237,7 @@ def _chat_summary(c: SavedChat) -> Dict[str, Any]:
         "id": c.id,
         "title": c.title,
         "message_count": len(msgs),
+        "scope": c.scope,
         "created_at": c.created_at.isoformat() if c.created_at else "",
         "updated_at": c.updated_at.isoformat() if c.updated_at else "",
     }
@@ -1278,7 +1266,9 @@ def list_saved_chats(user: User = Depends(require_user), db: Session = Depends(g
 
 @router.post("/chats", dependencies=[Depends(rate_limit("chats", 60, 60))])
 def create_saved_chat(req: SaveChatRequest, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    c = SavedChat(user_id=user.id, title=_chat_title(req), messages=[m.model_dump(exclude_none=True) for m in req.messages])
+    if req.scope:
+        scoped_reels(db, user, req.scope)
+    c = SavedChat(user_id=user.id, scope=req.scope.model_dump() if req.scope else None, title=_chat_title(req), messages=[m.model_dump(exclude_none=True) for m in req.messages])
     db.add(c)
     db.commit()
     db.refresh(c)
@@ -1294,6 +1284,8 @@ def get_saved_chat(chat_id: int, user: User = Depends(require_user), db: Session
 @router.put("/chats/{chat_id}", dependencies=[Depends(rate_limit("chats", 60, 60))])
 def update_saved_chat(chat_id: int, req: SaveChatRequest, user: User = Depends(require_user), db: Session = Depends(get_db)):
     c = _owned_chat(db, user, chat_id)
+    if (req.scope.model_dump() if req.scope else None) != c.scope:
+        raise HTTPException(409, "Start a new chat to change sources.")
     if req.title and req.title.strip():
         c.title = req.title.strip()[:200]
     c.messages = [m.model_dump(exclude_none=True) for m in req.messages]
@@ -1311,17 +1303,25 @@ def delete_saved_chat(chat_id: int, user: User = Depends(require_user), db: Sess
     return {"success": True}
 
 
+# A dedicated path prevents older workers from silently ignoring a new scope during deploys.
+@router.post("/chat/scoped", dependencies=[Depends(rate_limit("ai", 20, 60))])
 @router.post("/chat", dependencies=[Depends(rate_limit("ai", 20, 60))])
 @router.post("/chat/ask", include_in_schema=False, dependencies=[Depends(rate_limit("ai", 20, 60))])
 @router.post("/ask", include_in_schema=False, dependencies=[Depends(rate_limit("ai", 20, 60))])
-def ask_chat_endpoint(req: AskChatRequest, header_token: Optional[str] = Depends(read_token), db: Session = Depends(get_db)):
+def ask_chat_endpoint(req: AskChatRequest, request: Request, header_token: Optional[str] = Depends(read_token), db: Session = Depends(get_db)):
     """Answers a question across the user's own completed reels."""
     user = _user_from_body_or_header(db, header_token, req.token)
     usage.for_user(user.id)
+    if request.url.path.endswith("/scoped") and not (req.scope or req.evidence_ids):
+        raise HTTPException(422, "Choose sources for this chat.")
+    eligible = scoped_reels(db, user, req.scope)
+    if req.evidence_ids:
+        eligible = eligible.filter(ReelItem.id.in_(req.evidence_ids))
     reels_db = (
-        owned_reels(db, user)
+        eligible
         .options(joinedload(ReelItem.transcript))
         .filter(ReelItem.status == "completed")
+        .order_by(desc(ReelItem.created_at), desc(ReelItem.id))
         .all()
     )
     reels_context = []
@@ -1343,6 +1343,10 @@ def ask_chat_endpoint(req: AskChatRequest, header_token: Optional[str] = Depends
             "full_text": (t.full_text if t else "") or "",
         })
     history = (req.history or [])[-6:]
+    if req.scope or req.evidence_ids:
+        if not reels_context:
+            return {"answer": "There are no completed reels in this scope.", "citations": []}
+        return ask_reels_ai(req.question, reels_context, history=history, scope="plan" if req.evidence_ids else req.scope.kind)
     return ask_reels_ai(req.question, reels_context, history=history)
 
 
@@ -1504,6 +1508,7 @@ async def receive_instagram_webhook(request: Request, background_tasks: Backgrou
                                 db.delete(pref)
                             else:
                                 pref.user_id = target_user.id
+                        db.query(SavedSearch).filter_by(user_id=old_u.id).update({"user_id": target_user.id})
                         old_u.instagram_sender_id = None
                     db.commit()
                     db.query(ReelItem).filter(ReelItem.sender_id == sender_id).update({"user_id": target_user.id})
