@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import { Passage } from './Passage';
 import { ReelStar } from './PersonalControls';
+import { InstagramLink, LinkSavedBadge } from './InstagramLink';
 import { AlertTriangle, ArrowUpRight, Check, FolderInput, Loader2, RotateCw } from 'lucide-react';
 import { reelThumb } from '../lib/api';
 import { formatDate, isPending, STATUS_LABEL, summaryText } from '../lib/format';
@@ -23,6 +24,7 @@ export function Thumb({ reel, className = 'rd-thumb', style }) {
 function ReelCardBase({ reel, library, index, selecting, selected, onOpen, onToggle, onMove, onRetry }) {
   const pending = isPending(reel);
   const failed = reel.status === 'failed';
+  const linkOnly = failed && reel.link_only;
   const tone = failed ? 'is-gray' : TONES[index % TONES.length];
   const summary = reel.no_speech && !reel.from_caption
     ? NO_SPEECH_LINE
@@ -46,6 +48,8 @@ function ReelCardBase({ reel, library, index, selecting, selected, onOpen, onTog
       <div className="flex items-start justify-between gap-3 mb-5">
         {pending ? (
           <span className="rd-pill"><Loader2 size={13} className="animate-spin" />{STATUS_LABEL[reel.status] || 'Processing'}</span>
+        ) : linkOnly ? (
+          <LinkSavedBadge />
         ) : failed ? (
           <span className="rd-pill" style={{ color: 'var(--red)' }}><AlertTriangle size={13} />Failed</span>
         ) : (
@@ -64,7 +68,9 @@ function ReelCardBase({ reel, library, index, selecting, selected, onOpen, onTog
       <h3 className="rd-card-title">
         {pending ? 'Transcribing this reel…' : reel.title}
       </h3>
-      {reel.match ? <Passage match={reel.match} /> : failed ? (
+      {reel.match ? <Passage match={reel.match} /> : linkOnly ? (
+        <p className="rd-card-summary mt-2 mb-0 opacity-75">Instagram limited access. You may still be able to watch it in your account.</p>
+      ) : failed ? (
         <p className="rd-card-summary mt-2 mb-0 opacity-75">{reel.error_message || 'We couldn’t process this reel.'}</p>
       ) : summary && !pending ? (
         <p className="rd-card-summary mt-2 mb-0 opacity-75">{summary}</p>
@@ -81,7 +87,8 @@ function ReelCardBase({ reel, library, index, selecting, selected, onOpen, onTog
             {formatDate(reel.created_at)}{reel.no_speech ? ' · no talking' : reel.audio_missing ? ' · no audio' : ''}{reel.collection_name ? ` · ${reel.collection_name}` : ''}
           </div>
         </div>
-        {!selecting && failed && (
+        {!selecting && linkOnly && <InstagramLink url={reel.reel_url} compact />}
+        {!selecting && failed && !linkOnly && (
           <button
             type="button"
             className="rd-btn rd-btn-white rd-btn-sm"

@@ -120,11 +120,24 @@ def speech_flags(r: ReelItem) -> Dict[str, bool]:
 def reel_card(r: ReelItem) -> Dict[str, Any]:
     """List view of a reel: everything the cards and search need, without full transcripts."""
     t = r.transcript
+    url = public_reel_url(r.reel_url)
+    title = r.title or (f"Reel {r.shortcode}" if r.shortcode else f"Reel #{r.id}")
+    error = r.error_message
+    link_only = False
+    if r.status == "failed":
+        failure = dm_failures.explain(error)
+        if failure is not dm_failures.UNKNOWN:
+            error = f"{failure.reason} {failure.guidance}"
+        # Keep processing status intact for retries. Only promise a bookmark for a usable link.
+        link_only = failure.restricted and bool(re.fullmatch(
+            r"https?://(?:www\.)?instagram\.com/(?:reels?|p)/[A-Za-z0-9_-]+/?", url or "", re.I))
+        if link_only and (not r.title or title == f"Reel {r.shortcode}" or title == f"Reel #{r.id}"):
+            title = "Restricted post" if "/p/" in url else "Restricted reel"
     return {
         "id": r.id,
-        "reel_url": public_reel_url(r.reel_url),
+        "reel_url": url,
         "shortcode": r.shortcode,
-        "title": r.title or (f"Reel {r.shortcode}" if r.shortcode else f"Reel #{r.id}"),
+        "title": title,
         "author": r.author,
         "author_handle": r.author_handle,
         "thumbnail_url": thumb_for(r),
@@ -138,7 +151,8 @@ def reel_card(r: ReelItem) -> Dict[str, Any]:
         "tags": r.tags or [],
         "action_items": r.action_items or [],
         "status": r.status,
-        "error_message": dm_failures.vault_error(r.error_message) if r.status == "failed" else r.error_message,
+        "link_only": link_only,
+        "error_message": error,
         "created_at": (r.saved_at or r.created_at).isoformat() if r.saved_at or r.created_at else "",
         "slide_count": len(r.slides or []),
         "has_music_fingerprints": bool(r.has_music_fingerprints),

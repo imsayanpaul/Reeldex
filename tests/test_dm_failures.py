@@ -33,6 +33,28 @@ def test_audience_restriction_in_pipeline_and_vault(client, db, monkeypatch):
     detail = client.get(f"/api/reels/{reel.id}", headers=bearer(user.auth_token)).json()
     assert "isn’t available to everyone" in detail["error_message"] and "ERROR" not in detail["error_message"]
     assert detail["reel_url"] == reel.reel_url
+    assert detail["link_only"] and detail["title"] == "Restricted reel"
+    cards = client.get("/api/reels", headers=bearer(user.auth_token)).json()
+    assert cards[0]["link_only"] and cards[0]["title"] == detail["title"]
+    assert cards[0]["status"] == "failed"  # still eligible for processing retries
+
+
+@pytest.mark.parametrize("url, error, title, expected", [
+    ("https://www.instagram.com/reel/Example/", "This reel is private", "Known title", "Known title"),
+    ("https://www.instagram.com/p/Example/", "Age-restricted", None, "Restricted post"),
+    ("https://www.instagram.com/reel/Example/", "Blocked in your country", "Reel Example", "Restricted reel"),
+    ("instagram-media:12345", RESTRICTED, None, None),
+    ("https://instagram.com.example.org/reel/Example/", RESTRICTED, None, None),
+    ("https://www.instagram.com/reel/Example/", "Transcription failed", None, None),
+    ("https://www.instagram.com/reel/Example/", "Failed to parse JSON", None, None),
+])
+def test_link_only_requires_a_restriction_and_a_real_link(url, error, title, expected):
+    reel = ReelItem(id=17, shortcode="Example", reel_url=url, status="failed", title=title, error_message=error)
+    card = routes.reel_card(reel)
+    assert card["link_only"] == bool(expected)
+    assert card["title"] == (expected or "Reel Example")
+    reel.status = "completed"
+    assert not routes.reel_card(reel)["link_only"]
 
 
 @pytest.mark.parametrize("error, expected", [

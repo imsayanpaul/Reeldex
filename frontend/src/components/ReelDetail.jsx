@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cacheOpenedSummary } from '../lib/session';
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileText, FolderInput, Languages, Loader2, RotateCw, Trash2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, Download, FileText, FolderInput, Info, Languages, Loader2, RotateCw, Trash2, VolumeX, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  cleanActions, copyText, downloadFile, fileSafe, formatDate, isInstagramUrl, isPending, linkify,
-  openInstagramUrl, STATUS_LABEL, summaryText, toSrt,
+  cleanActions, copyText, downloadFile, fileSafe, formatDate, isPending, linkify,
+  STATUS_LABEL, summaryText, toSrt,
 } from '../lib/format';
 import { ConfirmDialog, useOverlay } from './Dialog';
 import { Thumb } from './ReelCard';
+import { InstagramLink, LinkSavedBadge } from './InstagramLink';
 import { ReelMusic } from './ReelMusic';
 import { Similar } from './Discovery';
 import { PersonalControls, StepRow } from './PersonalControls';
@@ -107,6 +108,7 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
   const t = data?.transcript;
   const pending = isPending(data);
   const failed = data?.status === 'failed';
+  const linkOnly = failed && data.link_only;
   const actions = useMemo(() => cleanActions(data?.action_items), [data?.action_items]);
   const tools = actions.filter((a) => a.type !== 'step');
   const steps = actions.filter((a) => a.type === 'step');
@@ -163,11 +165,7 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
         <div className="flex items-center gap-2 px-4 md:px-6 h-[60px] shrink-0 border-b border-white/10" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
           <button type="button" className="rd-icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
           <div className="flex-1" />
-          {data?.reel_url && (
-            <a href={data.reel_url} target="_blank" rel="noopener noreferrer" className="rd-btn rd-btn-white rd-btn-sm" onClick={(e) => isInstagramUrl(data.reel_url) && openInstagramUrl(data.reel_url, e)}>
-              <ExternalLink size={15} /> <span className="max-sm:hidden">Watch on</span> Instagram
-            </a>
-          )}
+          {data?.reel_url && !linkOnly && <InstagramLink url={data.reel_url} toolbar />}
           {data && !pending && (
             <button type="button" className="rd-icon-btn" onClick={() => onMove(data)} aria-label="Move to collection" title="Move to collection"><FolderInput size={17} /></button>
           )}
@@ -189,7 +187,7 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
           {data && (
             <div className="px-5 md:px-8 pt-7 pb-16">
               <div className="flex flex-wrap items-center gap-2 mb-5">
-                <span className="rd-pill">{data.category}</span>
+                {linkOnly ? <LinkSavedBadge /> : <span className="rd-pill">{data.category}</span>}
                 {data.collection_name && <span className="rd-pill rd-pill-ink">{data.collection_name}</span>}
                 {canTranslate && <span className="rd-pill rd-pill-ink uppercase">{t.language}</span>}
               </div>
@@ -208,6 +206,20 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
                 </div>
               </div>
 
+              {linkOnly && (
+                <section className="mt-6 rounded-lg border border-amber-400/30 bg-amber-400/[.07] p-4 sm:p-5">
+                  <h3 className="rd-label flex items-center gap-2 text-amber-300">
+                    <Info size={16} aria-hidden="true" /> Summary unavailable
+                  </h3>
+                  <p className="text-white/80 text-[15px] leading-relaxed mt-2 mb-4">{data.error_message}</p>
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <InstagramLink url={data.reel_url} />
+                    <button type="button" className="rd-btn rd-btn-ghost text-white/80" onClick={() => vault.retryReel(reelId)}>
+                      <RotateCw size={15} /> Try again
+                    </button>
+                  </div>
+                </section>
+              )}
               {data.status === 'completed' && <button className="rd-btn rd-btn-sm rd-btn-blue mt-5"
                 onClick={() => onAsk({ kind: 'reel', id: reelId, label: data.title || 'Saved reel' })}>Ask this reel</button>}
               <PersonalControls id={reelId} library={vault.library} match={match} />
@@ -222,7 +234,7 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
                 </div>
               )}
 
-              {failed && (
+              {failed && !linkOnly && (
                 <div className="mt-8 rounded-lg border border-[var(--red)]/40 bg-[var(--red)]/10 p-5">
                   <div className="flex items-center gap-2 rd-label text-[var(--red)]"><AlertTriangle size={15} /> Couldn’t process this reel</div>
                   <p className="text-white/75 text-[14px] mt-2 mb-4">{data.error_message || 'Something went wrong while fetching or transcribing it.'}</p>

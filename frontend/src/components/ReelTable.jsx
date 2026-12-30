@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Passage } from './Passage';
 import { ReelStar } from './PersonalControls';
+import { InstagramLink, LinkSavedBadge } from './InstagramLink';
 import { ArrowUpRight, Check, Loader2, Minus, Plus } from 'lucide-react';
 import { cleanActions, formatDate, isPending, STATUS_LABEL, summaryText } from '../lib/format';
 import { NO_SPEECH_LINE, Thumb } from './ReelCard';
@@ -67,6 +68,7 @@ export function ReelTable({ reels, library, counts, cats, onToggleCat, onClearCa
             {reels.map((r) => {
               const expanded = open.has(r.id);
               const pending = isPending(r);
+              const linkOnly = r.status === 'failed' && r.link_only;
               const isSel = selected.has(r.id);
               const actions = expanded ? cleanActions(r.action_items).slice(0, 6) : [];
               return (
@@ -88,15 +90,19 @@ export function ReelTable({ reels, library, counts, cats, onToggleCat, onClearCa
                             {pending ? <span className="inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" />{STATUS_LABEL[r.status]}…</span> : r.title}
                           </div>
                           <div className="rd-mono text-black/50 truncate">
-                            {r.author ? `@${r.author}` : r.status === 'failed' ? 'failed' : ''}
-                            <span className="md:hidden">{r.author ? ' · ' : ''}{r.category}</span>
+                            {linkOnly ? <span className="md:hidden text-amber-800">Link saved</span> : <>
+                              {r.author ? `@${r.author}` : r.status === 'failed' ? 'failed' : ''}
+                              <span className="md:hidden">{r.author || r.status === 'failed' ? ' · ' : ''}{r.category}</span>
+                            </>}
                           </div>
                           {r.match && <Passage match={r.match} />}
                         </div>
                         {!selecting && <ReelStar id={r.id} library={library} />}
                       </div>
                     </td>
-                    <td className="px-4 py-3 hidden md:table-cell"><span className="rd-pill rd-pill-soft max-w-full h-auto min-h-7 whitespace-normal [overflow-wrap:anywhere]">{r.category}</span></td>
+                    <td className="px-4 py-3 hidden md:table-cell">
+                      {linkOnly ? <LinkSavedBadge /> : <span className="rd-pill rd-pill-soft max-w-full h-auto min-h-7 whitespace-normal [overflow-wrap:anywhere]">{r.category}</span>}
+                    </td>
                     <td className="px-4 py-3 hidden sm:table-cell rd-mono text-black/60">{formatDate(r.created_at)}</td>
                     {!selecting && (
                       <td className="pr-3 py-3 text-right">
@@ -111,7 +117,7 @@ export function ReelTable({ reels, library, counts, cats, onToggleCat, onClearCa
                       <td colSpan={4} className="px-4 py-4">
                         <div className="flex flex-col gap-3 max-w-[760px] [overflow-wrap:anywhere]">
                           <p className="m-0 text-[15px] text-black/75">
-                            {r.no_speech && !r.from_caption
+                            {linkOnly ? r.error_message : r.no_speech && !r.from_caption
                               ? NO_SPEECH_LINE
                               : summaryText(r.summary) || r.preview_text || r.error_message || 'No summary yet.'}
                           </p>
@@ -120,9 +126,10 @@ export function ReelTable({ reels, library, counts, cats, onToggleCat, onClearCa
                               {actions.map((a, i) => <span key={i} className="rd-pill rd-pill-soft max-w-full h-auto min-h-7 whitespace-normal">{a.text.length > 48 ? `${a.text.slice(0, 46)}…` : a.text}</span>)}
                             </div>
                           )}
-                          <div>
-                            <button type="button" className="rd-btn rd-btn-ink rd-btn-sm" onPointerEnter={() => prefetchReel(r)} onPointerDown={() => prefetchReel(r)} onFocus={() => prefetchReel(r)} onClick={(e) => { e.stopPropagation(); onOpen(r.id); }}>
-                              Open reel <ArrowUpRight size={15} />
+                          <div className="flex flex-wrap items-center gap-2">
+                            {linkOnly && <InstagramLink url={r.reel_url} light />}
+                            <button type="button" className={`rd-btn rd-btn-sm ${linkOnly ? 'rd-btn-line' : 'rd-btn-ink'}`} onPointerEnter={() => prefetchReel(r)} onPointerDown={() => prefetchReel(r)} onFocus={() => prefetchReel(r)} onClick={(e) => { e.stopPropagation(); onOpen(r.id); }}>
+                              {linkOnly ? 'View details' : 'Open reel'} <ArrowUpRight size={15} />
                             </button>
                           </div>
                         </div>

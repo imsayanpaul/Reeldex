@@ -212,6 +212,7 @@
   }
   .rd-pill-soft { background: #f1f1ef; border-color: var(--line-light); }
   .rd-pill-ink { background: var(--ink-3); color: var(--white); border-color: var(--line-dark); }
+  .rd-pill-saved { background: #fff1cb; color: #764306; border-color: #e6be6a; }
 
   .rd-arrow {
     display: inline-flex;
