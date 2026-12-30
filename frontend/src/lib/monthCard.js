@@ -22,6 +22,21 @@ export function cardData(month, ongoing, counts, selected) {
   return { month: monthLabel(month, true).toUpperCase(), ongoing: !!ongoing, rows };
 }
 
+// Draw the folded R locally so the export works without fetching an image.
+function paintMark(ctx, x, y, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 100, size / 100);
+  const fold = ctx.createLinearGradient(24, 17, -8, 79);
+  fold.addColorStop(0, '#476cef');
+  fold.addColorStop(1, '#e8faff');
+  ctx.fillStyle = fold;
+  ctx.fill(new Path2D('M10 37Q10 27 24 17L39 20V69Q39 80 29 85L10 94Z'));
+  ctx.fillStyle = '#fff';
+  ctx.fill(new Path2D('M10 37C10 13 26 1 45 11L82 31Q102 42 82 53L61 65L83 91H54L27 58Q23 53 29 50L60 35L37 23Q19 14 10 37Z'));
+  ctx.restore();
+}
+
 export function paintStory(canvas, { month, ongoing, rows }) {
   const ctx = canvas.getContext('2d');
   const white = '#fafaf6', ink = '#0b0c11', blue = '#1f4bff';
@@ -39,7 +54,7 @@ export function paintStory(canvas, { month, ongoing, rows }) {
     rule(0, i, 1080, 1, '#23242b');
     rule(i, 0, 1, 1920, '#23242b');
   }
-  text('REELDEX', 76, 192, 58, white, 330, 900);
+  text('ReelDex', 76, 192, 58, white, 330);
   text('MY MONTH', 748, 187, 37, '#b7bcd0', 260);
   rule(76, 237, 928, 3, '#4b4e58');
   ctx.fillStyle = blue;
@@ -47,21 +62,7 @@ export function paintStory(canvas, { month, ongoing, rows }) {
   if (ctx.roundRect) ctx.roundRect(62, 294, 956, 784, 48);
   else ctx.rect(62, 294, 956, 784);
   ctx.fill();
-  ctx.save();
-  ctx.clip();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#6884ff';
-  for (let i = 0; i < 19; i++) {
-    ctx.beginPath();
-    ctx.ellipse(958, 388, 112 + i * 19, 192 + i * 19, .75, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.translate(851, 481);
-  for (let i = 0; i < 8; i++) {
-    ctx.rotate(Math.PI / 8);
-    rule(-93, -9, 186, 18, white);
-  }
-  ctx.restore();
+  paintMark(ctx, 786, 344, 166);
   text(month, 116, 430, 98, white, 555, 900);
   if (ongoing) text('IN PROGRESS', 121, 491, 35, white, 510, 700);
   if (!rows.length) return;

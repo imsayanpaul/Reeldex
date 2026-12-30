@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <title>ReelDex</title>
+  <defs>
+    <linearGradient id="shadow" x1=".5" y1="0" x2=".3" y2="1">
+      <stop stop-color="#476cef"/>
+      <stop offset="1" stop-color="#e8faff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#shadow)" d="M10 37Q10 27 24 17L39 20V69Q39 80 29 85L10 94Z"/>
+  <path fill="#fff" d="M10 37C10 13 26 1 45 11L82 31Q102 42 82 53L61 65L83 91H54L27 58Q23 53 29 50L60 35L37 23Q19 14 10 37Z"/>
+</svg>

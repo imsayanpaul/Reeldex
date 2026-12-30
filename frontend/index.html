@@ -2,14 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" href="/favicon.ico" sizes="48x48" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/tab.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" href="/favicon.ico?v=fold" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=fold" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/tab.png?v=fold" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=fold" />
     <meta name="theme-color" content="#0a0a0a" />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="ReelDex turns the Instagram Reels you save into a searchable library: transcripts, summaries, tools mentioned, and an AI you can ask." />
+    <meta property="og:title" content="ReelDex" />
+    <meta property="og:image" content="https://reeldex-io.vercel.app/tab.png?v=fold" />
+    <meta property="og:image:alt" content="ReelDex" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta name="twitter:card" content="summary" />
     <title>ReelDex</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,8 +24,9 @@
       html { background: #0a0a0a; }
       .boot {
         position: fixed; inset: 0; display: grid; place-content: center;
-        color: white; font: 900 28px/1 system-ui, sans-serif; letter-spacing: -1.5px;
+        color: white; font: 800 28px/1 Archivo, system-ui, sans-serif; letter-spacing: -1.5px;
       }
+      .boot span { display: flex; align-items: center; gap: 6px; }
       .boot::after {
         content: ''; margin-top: 12px; height: 3px; background: #1f4bff;
       }
@@ -30,7 +37,11 @@
     </style>
   </head>
   <body>
-    <div id="root"><div class="boot" role="status" aria-label="Loading ReelDex">REELDEX</div></div>
+    <div id="root">
+      <div class="boot" role="status" aria-label="Loading ReelDex">
+        <span><img src="/assets/reeldex-fold.svg" width="36" height="36" alt="" />ReelDex</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -1,4 +1,4 @@
-<h1 align="center">REELDEX</h1>
+<h1 align="center"><img src="frontend/public/tab.png" alt="" width="80" height="80" /><br />ReelDex</h1>
 
 <h3 align="center">You saved it. Now find it.</h3>
 

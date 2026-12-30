@@ -19,8 +19,9 @@ export const VIEWS = [
 
 export function Wordmark({ onClick }) {
   return (
-    <button type="button" onClick={onClick} className="bg-transparent border-0 p-0 cursor-pointer" aria-label="ReelDex home">
-      <span className="rd-display text-[30px] leading-none">ReelDex</span>
+    <button type="button" onClick={onClick} className="inline-flex h-11 shrink-0 items-center gap-1.5 bg-transparent border-0 p-0 cursor-pointer" aria-label="ReelDex home">
+      <img src="/assets/reeldex-fold.svg" alt="" width="36" height="36" className="size-7 min-[420px]:size-8 sm:size-9" />
+      <span className="text-[21px] min-[420px]:text-2xl sm:text-[28px] font-extrabold tracking-[-0.055em] leading-none">ReelDex</span>
     </button>
   );
 }
@@ -35,10 +36,10 @@ export function Nav({ view, onView, session, onLink, onFeedback }) {
   const linked = session?.is_instagram_linked;
   return (
     <header className="sticky top-0 z-50 bg-[var(--ink)]/95 backdrop-blur border-b border-white/10">
-      <div className="rd-wrap flex items-center justify-between gap-4" style={{ height: 'var(--nav-h)' }}>
+      <div className="rd-wrap flex items-center justify-between gap-2 sm:gap-4" style={{ height: 'var(--nav-h)' }}>
         <Wordmark onClick={() => onView('vault')} />
 
-        <nav className="hidden min-[900px]:flex items-center gap-1" aria-label="Main">
+        <nav className="hidden min-[900px]:flex items-center whitespace-nowrap gap-1" aria-label="Main">
           {VIEWS.map((v) => (
             <button
               key={v.id}
@@ -86,9 +87,9 @@ export function Nav({ view, onView, session, onLink, onFeedback }) {
               <InstagramIcon size={16} />
             </span>
             <span className="rd-label whitespace-nowrap" style={{ fontSize: 13 }}>
-              <span className="max-[419px]:hidden">Link Instagram</span><span className="hidden max-[419px]:inline">Link</span>
+              <span className="max-[459px]:hidden">Link Instagram</span><span className="hidden max-[459px]:inline">Link</span>
             </span>
-            <ArrowUpRight size={15} className="shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 max-[420px]:hidden" />
+            <ArrowUpRight size={15} className="shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 max-[459px]:hidden" />
           </button>
         )}
         </div>

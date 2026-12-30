@@ -122,6 +122,8 @@ if os.path.exists(frontend_dist):
     
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
+        if full_path in {"favicon.ico", "favicon-32.png", "tab.png", "apple-touch-icon.png"}:
+            return FileResponse(os.path.join(frontend_dist, full_path))
         index_path = os.path.join(frontend_dist, "index.html")
         if os.path.exists(index_path):
             return FileResponse(index_path)
