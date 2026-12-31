@@ -3,286 +3,253 @@
 <h3 align="center">You saved it. Now find it.</h3>
 
 <p align="center">
-  A searchable second brain for Instagram Reels. Share a reel to <b>@reeldex.io</b> in a DM and it's transcribed, summarised, sorted by topic, and ready to search or ask questions about.
+  Send a reel to <b>@reeldex.io</b> on Instagram or paste its link on the web.<br />
+  Find the exact line, identify the song, or ask a question across your saved reels.
 </p>
 
 <p align="center">
-  <a href="https://reeldex-io.vercel.app"><b>Live app</b></a> ·
+  <a href="https://reeldex-io.vercel.app"><b>Open ReelDex</b></a> ·
   <a href="#features">Features</a> ·
+  <a href="#identify-music-on-demand">Music</a> ·
+  <a href="#ask-dex">Ask Dex</a> ·
   <a href="#security-and-reliability">Security</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#running-locally">Run locally</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/React_19-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React" />
+  <img src="https://img.shields.io/badge/React_19-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19" />
   <img src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS_4-0F172A?style=flat-square&logo=tailwindcss&logoColor=38BDF8" alt="Tailwind CSS" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS_4-0F172A?style=flat-square&logo=tailwindcss&logoColor=38BDF8" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL" />
   <img src="https://img.shields.io/badge/Groq-F55036?style=flat-square" alt="Groq" />
-  <img src="https://img.shields.io/badge/Instagram_Graph_API-E4405F?style=flat-square&logo=instagram&logoColor=white" alt="Instagram" />
+  <img src="https://img.shields.io/badge/Instagram_Graph_API-E4405F?style=flat-square&logo=instagram&logoColor=white" alt="Instagram Graph API" />
   <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
 </p>
 
 <p align="center">
-  <a href="https://reeldex-io.vercel.app">
-    <img src="docs/screenshots/hero.webp" alt="ReelDex vault" width="900" />
-  </a>
+  <a href="https://reeldex-io.vercel.app"><img src="docs/screenshots/hero.webp" alt="ReelDex vault" width="900" /></a>
 </p>
-
-## The problem
-
-Everyone saves reels: a design tool, a recipe, an interview tip, a workout. Instagram's saved tab is a wall of thumbnails with no search, and you can't search what was *said* in a video. So finding "that free AI tool someone mentioned two months ago" means rewatching ten reels. Most of what we save never gets used.
-
-## How ReelDex fixes it
-
-1. **Share any reel to `@reeldex.io` in an Instagram DM**, or paste the link on the web.
-2. **ReelDex pulls only the audio** and transcribes every spoken word with timestamps.
-3. **AI pulls out what matters:** a title, a summary, key points, the tools and links mentioned, promo codes, and step-by-step instructions. Then it files the reel under a topic. The creator's caption is used too: it fixes misheard names, and for music-only reels with text on screen it's often where the content is.
-4. **The bot replies in your DM** with the summary and a link to the reel in your vault. If a reel can't be saved, it still replies, with a link to retry it. Send a reel you've already saved and it tells you so, with a link to it.
-5. **Search everything, or just ask:** *"What AI design tools have I saved?"* returns an answer that cites the exact reels it came from.
 
 ## Features
 
-### Your vault
-
-Returning users see recent saves and can pick up recently opened reels on the same device. The new-saves count compares successful Vault visits in that browser. A failed refresh keeps the last successful list.
-
-Search shows cached results first, then checks the full transcript, captions, slide text, tools, creators, tags and identified music. A highlighted result can open its matching timestamp or slide. Filter by creator, language, collection, category or local save date and sort by relevance or date.
-
-Every saved reel in one place, with search across titles, creators, tools, and anything said in the video. Filter by topic, switch between a card grid and a table with a category sidebar, and watch new reels go from *fetching* to *transcribing* to *done* live.
-
-<p align="center"><img src="docs/screenshots/vault-cards.webp" alt="Vault card grid with topic filters" width="900" /></p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/vault-table.webp" alt="Table view with category filters and expandable rows" /></td>
-    <td width="50%"><img src="docs/screenshots/vault-select.webp" alt="Select mode for bulk actions" /></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Table view: category checkboxes and expandable rows</sub></td>
-    <td align="center"><sub>Select mode: bulk add to a collection or delete</sub></td>
-  </tr>
-</table>
-
-### Everything a reel said, on one page
-
-Each reel has its own page:
-- the summary, numbered key points, tools and links, and steps
-- the full transcript with timestamps
-- the creator's caption
-- one-click translation to English for reels in other languages
-- downloads as subtitles (`.srt`, with real timings) or `.txt`, or copy the transcript
-- a button that opens the reel in the Instagram app on phones
-- retry for reels that failed to process
-
-<p align="center"><img src="docs/screenshots/reel-detail.webp" alt="Reel detail with summary, key points and tools" width="900" /></p>
-
-### Ask Dex: chat with your saved reels
-
-New answers use numbered sources. ReelDex checks that each supporting excerpt is present in the cited reel before displaying the claim. The accuracy of the creator's advice still needs independent verification. The admin view shows seven days of aggregate search outcomes and useful or unhelpful votes. Those counters contain no user IDs or queries.
-
-Ask questions across your whole library in plain English.
-
-- **Grounded answers:** every answer is built only from your own reels and links back to the videos and creators it used.
-- **Show more results:** keeps digging past the first answer.
-- **Export:** copy an answer formatted for WhatsApp, copy it as Markdown, or download a `.md` file.
-- **Saved chats:** conversations save to your account, add new answers automatically, and can be reopened from any device.
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/ask-dex.webp" alt="Ask Dex answer" /></td>
-    <td width="50%"><img src="docs/screenshots/ask-dex-citations.webp" alt="Ask Dex citations and export options" /></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Answers grouped by topic, each item linked to its reel</sub></td>
-    <td align="center"><sub>Source reels, WhatsApp / Markdown export, show more</sub></td>
-  </tr>
-</table>
-
-### Discover
-
-[Discover](https://reeldex-io.vercel.app/#/discover) shows up to five public reels and five tools per UTC calendar month, across all categories or within one. Open the original on Instagram or save a reel to your vault. Rankings are separate from your private recap.
-
-Participation starts off. Choose **Join rankings** with an Instagram-linked account to count future completed saves. Each item needs five distinct participating accounts in the selected month and category. One person counts once per tool across all its reviewed reels. Selecting **Stop participating** removes your contributions from every month. Deleting a save removes its contribution too. Ties sort by shortcode or tool domain.
-
-**Moderation.** Admins can open **Review listings** in Discover. Check popular links for recent candidates or paste a public reel link. Watch the original, enter a public title, choose a category and any tools from the curated directory, and confirm suitability. Approval requires logged-out Instagram metadata confirming public access and creator attribution. Never copy a vault title, transcript or DM into this form.
-
-Send removal requests through **Feedback** with the original link. Admins can paste it into **Review listings** and choose **Withdraw from all months**. Charts cache only qualifying results for up to two minutes. Leaving, deleting, and withdrawing invalidate the cache across workers. Public checks expire after ten minutes. Expired entries stay hidden while Discover rechecks availability. Unverifiable entries stay hidden.
-
-For QA, set `DISCOVER_TEST_USER_IDS` to a comma-separated list of ReelDex account IDs to exclude. Test data belongs in isolated databases.
-
-### Collections
-
-Group reels into collections such as *Design stack*, *Morning routine* or *Money moves*. Each one gets a cover made from its first four thumbnails. You can fill a collection from your saved reels, rename it, or move single reels in and out.
-
-<p align="center"><img src="docs/screenshots/collections.webp" alt="Collections with thumbnail covers" width="900" /></p>
-
-**Share a collection.** In a folder, choose **Share**, select up to ten completed reels, then preview the verified public originals. Create and copy the link before closing the dialog. Recipients see public creator handles and Instagram links only. They can save copies to their own vault. Anyone with the link can read it until you revoke it, replace it or delete the folder. Removing a reel from the folder hides it. Revocation cannot erase existing copies.
-
-### Install and read offline
-
-Choose **Install & offline** in the Vault. Use the installation prompt or the browser’s Add to Home Screen command. Enable offline reading separately on a trusted device. Open a reel online to store or refresh its summary. The offline reader shows the most recent 40 opened summaries and their refresh dates. Only the reader shell and logo are cached by the service worker. Opening a private sign-in link requires a connection.
-
-Anyone with access to this browser profile can read the offline summaries. Turning off offline access, signing out locally or switching accounts clears them. Link a guest vault to Instagram before signing out so you can recover access.
-
-### Made for phones
-
-Most reels are saved on a phone, so the app is built mobile-first. It has a bottom tab bar, full-screen reel pages and a thumb-friendly chat box.
-
-<p align="center">
-  <img src="docs/screenshots/mobile-hero.webp" alt="Mobile home" width="200" />
-  &nbsp;
-  <img src="docs/screenshots/mobile-vault.webp" alt="Mobile vault" width="200" />
-  &nbsp;
-  <img src="docs/screenshots/mobile-detail.webp" alt="Mobile reel detail" width="200" />
-  &nbsp;
-  <img src="docs/screenshots/mobile-ask.webp" alt="Mobile Ask Dex" width="200" />
-</p>
-
-### Instagram, no password
-
-Link your Instagram by sending a one-time code (`MIND-123456`) to `@reeldex.io` in a DM. The DM bot sends a magic link that signs you straight in. The token is removed from the address bar as soon as it's read.
-
-**DM shortcuts.** Send `latest`, `search design`, `random`, `stats`, `tools` or `help` to @reeldex.io. Add text alongside a single reel to save a private note. Reply to the original share within seven days with `note try this later` or send `note #123 try this later` using the number from `latest`. Notes append up to a total of 2,000 characters. Ambiguous notes prompt for a reel number.
-
-Commands require a configured Meta app secret, a signed incoming message and the existing Instagram messaging permission. Replies use the same Send API, deduplication and pause handling as save confirmations. See [Meta’s Instagram Login permissions](https://developers.facebook.com/docs/instagram/platform/instagram-api/changelog/) and [messaging limits](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/changelog/).
-
-### Reels with no talking
-
-Music-only and text-on-screen reels are common. A reel counts as having speech only if the transcript has at least five distinct words, so background lyrics or a stray "wow" don't produce a fake summary. Without speech, the summary comes from the creator's caption, and the DM says so.
+| What you remember | Where to look |
+| --- | --- |
+| “I want the song behind that tutorial.” | [Music](#identify-music-on-demand) checks the audio, saves matches and opens a Spotify search. |
+| “The creator mentioned a free design tool.” | [Tools](#tools-creators-and-saved-steps) groups mentions and links each tool to its source reels. |
+| “It was written on the third slide.” | [Vault search](#your-vault) opens the matching slide or timestamp. |
+| “Which interview tips came up more than once?” | [Ask Dex](#ask-dex) answers with numbered sources you can check. |
+| “I only need one step from that tutorial.” | [Saved steps](#tools-creators-and-saved-steps) keeps individual tasks with a link back to the reel. |
+| “I want new saves on this topic in one place.” | [Smart Collections](#collections) turns saved keywords into a group that updates automatically. |
 
 ### Identify music on demand
 
-During transcription, ReelDex creates non-playable fingerprints locally from up to six sections of the first three minutes of available audio. It stores them with the reel and deletes the temporary audio. Saving or opening a reel never contacts Shazam. Deleting a reel removes its fingerprints.
+Open a saved reel and tap **Identify music**. Each result shows the song, artist and whether it came from a **Shazam match** or **Instagram credit**. Select a result to search Spotify. Later, search the Vault by song title or artist to find the reel again.
 
-**Identify music** sends only those fingerprints to Shazam via [ShazamIO](https://github.com/shazamio/ShazamIO). If no match comes back, ReelDex checks Instagram’s song credit. This unofficial integration requires no paid key and can miss songs or become unavailable. Saved matches are searchable by song or artist.
+| If you see… | What to do |
+| --- | --- |
+| **Identify music** | Check several parts of the reel. If Shazam finds no match, ReelDex checks Instagram’s song credit. |
+| **Check Instagram credits** | Try the published credit when no fingerprint is available, including on older saves. |
+| **Choose clip** or **Scan another clip** | Select audio or video you have permission to share. Pick a section with clear music, between 2 seconds and 3 minutes, up to 40 MB. |
 
-Reels without fingerprints, including older saves and copies of those saves, offer **Check Instagram credits**. You can also use **Choose clip** with a file you can share (2 seconds to 3 minutes, up to 40 MB). The browser sends mono audio for temporary processing. ReelDex discards both the clip and its fingerprints after lookup.
+<details>
+<summary>What gets stored and when Shazam is contacted</summary>
 
-### Feedback, built in
+During transcription, ReelDex makes non-playable audio fingerprints from up to six sections of the first three minutes of available audio. The temporary audio is deleted. The fingerprints stay with the saved reel until you delete it.
 
-A Feedback button in the app sends a category, a rating, a message and an optional contact straight to the database, where the owner reads it in the admin panel.
+Saving or opening a reel does not contact Shazam. When you request a lookup, only the fingerprints go to Shazam through [ShazamIO](https://github.com/shazamio/ShazamIO). For a file you choose, the browser extracts mono audio for temporary processing. ReelDex discards the clip and its fingerprints after the lookup.
 
-### Admin panel
+This unofficial integration needs no paid recognition key. It can be unavailable or miss a track, especially under speech.
 
-A private page for the owner, listed by user ID in `ADMIN_USER_IDS` (everyone else gets a 404):
-- every user with their Instagram @handle, reels, collections, chats, last seen and time spent in the app
-- AI usage per user: tokens for each model call and seconds of audio for Whisper
-- a Feedback tab with ratings and filters
-- a one-click cleanup of empty guest accounts, with a dry run first
+</details>
 
-## Security and reliability
+### Your vault
 
-ReelDex handles other people's Instagram accounts and libraries, so access control is enforced on the server for every request. All of it is covered by **61 automated tests** in [`tests/test_security.py`](tests/test_security.py), run by CI on every push:
+Share a reel in an Instagram DM or paste its link in the web app. Follow its progress in the Vault as ReelDex fetches the audio, transcribes speech and organises the result by topic. The bot replies with a summary and a personal link. A repeat share points back to the saved copy. A failed save includes a retry link.
 
-- **Ownership checks on every endpoint.** Reels, collections and saved chats are scoped to the signed-in user. Guessing another reel's ID returns 404.
-- **Signed webhooks.** Instagram webhook calls must carry a valid Meta `X-Hub-Signature-256` HMAC, compared in constant time. The verify handshake uses a constant-time compare too.
-- **Exact-match pairing.** A pairing code links an account only if it matches exactly and hasn't expired. Codes last 20 minutes and are single use.
-- **Bearer-token auth.** Tokens travel in the `Authorization` header, never in URLs. Normal requests can't create accounts.
-- **Per-IP rate limits** on sign-in, pairing, saving reels and AI endpoints. Over the limit, the API returns 429 with `Retry-After`.
-- **Input limits.** Requests are validated against size limits. Thumbnail requests only accept real Instagram shortcodes and only fetch HTTPS images, capped at 5 MB.
-- **Locked-down server config.** API keys can't be changed over HTTP, and the status endpoint reports only true/false flags.
-- **Duplicate-safe webhooks.** Meta sometimes delivers a message twice, sometimes to two workers at once. Handled message ids are recorded in the database, so each reel is saved and answered once.
-- **Model fallbacks.** Transcription, insights and Ask Dex each try a chain of models, so one busy or retired model doesn't take the feature down.
-- **Reels Instagram sends without sound.** Instagram withholds the sound of some reels from the API's US server, likely because of music rights. When that happens, the API asks a small secured function in Vercel's Mumbai region for the audio link, checks it points to Instagram's own media servers, then downloads and transcribes as normal. If there's still no audio, the reel is summarised from its caption, the user is told why, and sending it again reprocesses it. These copies are never reused from the shared cache. Reels with sound never touch the helper.
-- **No silent failures.** A reel that fails to save still gets a DM reply with a retry link, and every rejected DM is logged with Instagram's own error (an expired access token shows up as error 190).
-- **Admin access tested.** No login, a normal user, a missing admin setting and a real admin are each covered by tests.
+- **Search inside a save.** Search titles, transcripts, captions, slide text, notes, tools, creators, tags and identified music. Select a highlighted match to jump to the relevant timestamp or slide when available.
+- **Narrow the results.** Filter by creator, category, language, collection or local save date. Sort by relevance or date. Switch between cards and an expandable table, or select several reels to organise or delete together.
+- **Pick up where you left off.** See recent saves, recently opened reels and what’s new since the last successful Vault visit in this browser. Cached results appear first and remain available if a refresh fails.
+- **Rediscover older saves.** Browse related entries under **Similar reels**. The weekly **Remember these?** selection lets you snooze a suggestion for a week or dismiss it.
 
-## Performance
+<p align="center"><img src="docs/screenshots/vault-cards.webp" alt="Vault cards with topic filters" width="900" /></p>
 
-- **Pay once per viral reel.** If a reel was already transcribed for anyone, its transcript and insights are reused instantly with no AI calls. A lock stops two workers from processing the same reel at the same time.
-- **Audio only.** `yt-dlp` pulls just the audio stream, never the full video.
-- **Lean list responses.** The library list leaves out full transcripts, and collections and chat load their data in a single query instead of one per reel.
-- **Non-blocking AI.** AI calls run on worker threads, so a slow model never stalls other requests.
-- **Instant, quiet UI:**
-  - the cached library renders immediately
-  - polling every 3.5s while a reel processes and every 15s otherwise, paused in background tabs
-  - no re-render when nothing has changed
-  - lazy-loaded thumbnails
-  - the Markdown renderer only loads when Ask Dex opens
+<details>
+<summary>Table view and bulk actions</summary>
+
+| Expand rows and filter categories | Select reels for a bulk action |
+| --- | --- |
+| ![Expandable table](docs/screenshots/vault-table.webp) | ![Bulk selection](docs/screenshots/vault-select.webp) |
+
+</details>
+
+### Tools, Creators and Saved steps
+
+The Vault has four sections. **Reels** holds the original saves. The other three give you shortcuts back to them.
+
+| Section | What you can do |
+| --- | --- |
+| **Tools** | Search by name, purpose, category or website. Star favourites, mark tools as tried, filter for untried tools and expand the source reels. Visit the tool’s website when a link is available. |
+| **Creators** | Browse handles, topics, save counts and the most recent save. Use **View reels** to see what you’ve saved from that creator. |
+| **Saved steps** | Bookmark a step from a reel’s checklist, tick it off when you finish and filter for unfinished steps. Open the source for context. |
+
+### Inside a reel
+
+Read the summary, key points, tools, links, promo codes and steps where available. Star the reel or add a private **Why I saved this** note of up to 2,000 characters.
+
+- Read a timestamped transcript, translate it to English, copy it or download text (`.txt`) or timed subtitles (`.srt`).
+- Read extracted slide text in order. The summary indicates when it covers only some slides or just the cover and caption.
+- For reels without enough speech, ReelDex can summarise the creator’s caption. A transcript needs at least five distinct words to count as speech.
+- Open the original on Instagram, move the reel to a collection or retry failed processing.
+
+<p align="center"><img src="docs/screenshots/reel-detail.webp" alt="Reel summary, key points and extracted tools" width="900" /></p>
+
+### Ask Dex
+
+Ask *“Which free design tools did I save, and what does each one do?”* across your Vault, or use **Ask this collection** to focus on a group.
+
+Answers link numbered sources to saved reels. ReelDex checks that supporting excerpts appear in the cited reel. You can follow the citation to judge the creator’s advice for yourself.
+
+Choose **Show more results** to keep looking. Chats save to your account across devices. Copy an answer for WhatsApp, copy Markdown or download a `.md` file.
+
+| Ask a question | Check sources and export |
+| --- | --- |
+| ![Ask Dex response](docs/screenshots/ask-dex.webp) | ![Source links and export options](docs/screenshots/ask-dex-citations.webp) |
+
+### Collections
+
+**Folders** let you group reels by hand. Pick a name, add or remove reels individually or in bulk and get a cover from the first four thumbnails.
+
+**Smart Collections** group saves automatically by topic, creator, tool, language or search. Try a Vault search for `portfolio`, choose **Save search keywords**, then open **Collections → Smart → Searches**. Future matches join that group. Removing a saved search keeps the reels.
+
+**Share a collection** by choosing up to ten completed reels in a folder. Preview the verified public originals and copy the link before closing the dialog. Recipients see public creator handles and Instagram links and can save their own copies. Removing an item hides it from the shared list. Revoking or replacing the link, or deleting the folder, stops future access through the old link. Existing copies remain.
+
+<p align="center"><img src="docs/screenshots/collections.webp" alt="Collections with thumbnail covers" width="900" /></p>
+
+### Your month
+
+Review daily saves, favourite picks, frequently revisited reels and top tools in a private recap. Choose which totals to include in a downloadable PNG. The card contains only the month and selected totals and stays on your device until you share it.
+
+### Discover
+
+[Discover](https://reeldex-io.vercel.app/#/discover) ranks up to five public reels and five tools per UTC month. Browse all categories or choose one. Open the original on Instagram or save it to your Vault.
+
+Rankings are opt-in and separate from your personal recap. **Join rankings** on an Instagram-linked account to count future completed saves. Each entry needs five distinct participants in the selected month and category. A person counts once per tool, even across multiple reviewed reels. **Stop participating** removes contributions across all months. Deleting a save removes its contribution too.
+
+### Instagram DMs
+
+Link your account by sending the one-time code shown in ReelDex to **@reeldex.io**. Open the private sign-in link in the reply. You never need to give ReelDex your Instagram password.
+
+| Send | Result |
+| --- | --- |
+| `latest` or `random` | Revisit recent saves or pick one at random. |
+| `search design` | Find saved reels matching a keyword. |
+| `stats` or `tools` | Check your totals or browse saved tools. |
+| `help` | See available commands. |
+| `note try this later` | Reply to the original share within seven days to append a private note. |
+| `note #123 try this later` | Target a specific reel using its number from `latest`. |
+
+You can also add a note while sharing one reel. Notes append up to the 2,000-character limit. If the target is unclear, the bot asks for the reel number.
+
+### Install and read offline
+
+Choose **Install & offline** in the Vault, then follow the install prompt or use **Add to Home Screen**. Enable offline reading separately on a trusted device. Open a reel online to refresh its stored summary.
+
+The offline reader keeps the last 40 opened summaries and their refresh dates. Anyone using that browser profile can read them. Disabling offline access, signing out locally or changing accounts clears the summaries. Link a guest vault to Instagram before signing out to keep access. Sign-in links require a connection.
+
+<p align="center">
+  <img src="docs/screenshots/mobile-hero.webp" alt="Mobile home" width="200" />
+  <img src="docs/screenshots/mobile-vault.webp" alt="Mobile Vault" width="200" />
+  <img src="docs/screenshots/mobile-detail.webp" alt="Mobile reel detail" width="200" />
+  <img src="docs/screenshots/mobile-ask.webp" alt="Mobile Ask Dex" width="200" />
+</p>
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    IG[Instagram DM] -->|Meta webhook<br/>HMAC signed| API
-    W[Web app<br/>React 19 · Vite · Tailwind 4] -->|Bearer token| API[FastAPI]
-    API --> DL[yt-dlp<br/>audio only]
-    DL --> STT[Whisper large-v3-turbo<br/>timed transcript]
-    STT --> LLM[LLM insights<br/>summary · tools · topic]
-    LLM --> DB[(PostgreSQL)]
-    API --> DB
-    API -->|reply with summary + magic link| IG
-    W -->|Ask Dex| RAG[Retrieval over your reels<br/>+ LLM answer with citations]
-    RAG --> DB
+flowchart TD
+    IG[Instagram DM] -->|Signed webhook| API[FastAPI]
+    Web[React web app] -->|Reel link| API
+    API --> Media[Audio extraction]
+    Media --> Speech[Whisper transcript]
+    Speech --> Insights[Summary, steps and tools]
+    Insights --> DB[(Vault)]
+    Media --> Prints[Audio fingerprints]
+    Prints --> DB
+    Web -->|Identify music| Lookup[Music lookup]
+    DB -->|Saved fingerprints| Lookup
+    Lookup -->|Fingerprints only| Match[ShazamIO]
+    Match -->|Matches| DB
+    Web -->|Ask Dex| Ask[Retrieval and cited answers]
+    DB --> Ask
+    Ask --> Web
 ```
 
 | Layer | Technology |
-|---|---|
-| Web | React 19, Vite, Tailwind CSS 4, lucide icons, sonner, react-markdown |
+| --- | --- |
+| Web | React 19, Vite, Tailwind CSS 4, Lucide, Sonner, react-markdown |
 | API | FastAPI, Uvicorn, SQLAlchemy, Pydantic v2 |
-| Speech to text | Whisper large-v3-turbo on Groq, with OpenAI Whisper as a fallback |
-| Insights & Ask Dex | Open-weight LLMs on Groq (GPT-OSS 120B/20B, Qwen) with a fallback chain |
-| Media | yt-dlp, FFmpeg |
-| Data | PostgreSQL in production, SQLite locally, with automatic column migrations |
+| Transcription | Whisper large-v3-turbo on Groq with OpenAI Whisper fallback |
+| Summaries and Ask Dex | Groq-hosted models including GPT-OSS and Qwen, with fallback models |
+| Media and music | yt-dlp, FFmpeg, ShazamIO, Instagram song credits and Spotify search links |
+| Storage | PostgreSQL in production, SQLite locally and automatic column migrations |
 | Messaging | Instagram Graph API webhooks and DMs |
-| Hosting | Vercel (web, plus the audio helper in Mumbai), Render with Docker (API) |
-| CI/CD | GitHub Actions on every push; auto-deploy to Vercel and Render |
+| Deployment | GitHub Actions, Vercel for the web app and audio helper, Render for the Docker API |
+
+## Security and reliability
+
+- The API checks ownership of reels, collections and chats. Requests for another user’s resources return `404`. Authenticated API calls carry bearer tokens in the `Authorization` header. Sign-in links are cleared from the address bar after use.
+- Pairing codes require an exact match, expire after 20 minutes and work once. The webhook validates Meta’s `X-Hub-Signature-256` using a constant-time comparison. Stored message IDs prevent duplicate deliveries from creating duplicate saves or replies.
+- Sign-in, pairing, saves and AI endpoints have per-IP limits. Rate-limited responses include `Retry-After`. Thumbnail fetches validate shortcodes and cap HTTPS images at 5 MB. The status endpoint exposes configuration flags only.
+- Transcription, summaries and Ask Dex have fallback models. When audio is unavailable, an optional Mumbai helper can supply an Instagram media link for validation. Caption-only fallback saves can be retried and are excluded from the shared transcription cache.
+- See [security and webhook tests](tests/test_security.py) for coverage of access checks, signatures, admin permissions and retries.
+
+### Performance
+
+ReelDex reuses eligible transcripts and insights for repeat saves. A processing lock prevents duplicate work. Media extraction requests audio only, model calls run on worker threads and list responses omit full transcripts.
+
+The web app renders cached results first, lazy-loads thumbnails and loads Markdown rendering when Ask Dex opens. It pauses polling in background tabs. The service worker caches the offline reader shell and logo separately from summaries.
 
 ## Running locally
 
-**Prerequisites:** Python 3.10+, Node.js 18+, FFmpeg, and a [Groq](https://console.groq.com) API key.
+Use Python 3.10+, Node.js compatible with the frontend dependencies, FFmpeg and a [Groq API key](https://console.groq.com/). See the [licence](LICENSE) for permitted use.
 
 ```bash
 git clone https://github.com/imsayanpaul/Reeldex.git
 cd Reeldex
 ```
 
-**1. API.** Create a `.env` in the repo root:
+### 1. Start the API
 
-```env
+Create a `.env` file at the repository root using [.env.example](.env.example). Keep secrets out of Git. For a basic web setup, set the Groq key.
+
+```dotenv
 GROQ_API_KEY=your_groq_key
-# Optional: only needed for the Instagram DM bot
-INSTAGRAM_PAGE_ACCESS_TOKEN=your_instagram_token
-META_VERIFY_TOKEN=any_random_string
-META_APP_SECRET=your_meta_app_secret
-# Optional: full Netscape cookie file contents, so reel downloads match what a browser gets
+
+# Optional Instagram DM bot
+INSTAGRAM_PAGE_ACCESS_TOKEN=
+META_VERIFY_TOKEN=
+META_APP_SECRET=
+
+# Optional Netscape-format cookies, comma-separated admin IDs and audio helper secret
 INSTAGRAM_COOKIES=
-# Optional: comma-separated user ids that can open the admin panel at #/admin
 ADMIN_USER_IDS=
-# Optional: turns on the Mumbai audio helper (set the same value on Vercel)
 REEL_HELPER_SECRET=
 ```
 
 ```bash
 python -m venv venv
-venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
+source venv/bin/activate
 pip install -r requirements.txt
 uvicorn backend.main:app --reload --port 8000
 ```
 
-### Instagram token maintenance
+On Windows PowerShell, activate the environment with `.\venv\Scripts\Activate.ps1` in place of `source venv/bin/activate`. If using the optional audio helper, configure the same `REEL_HELPER_SECRET` on Vercel.
 
-Use a long-lived Instagram Login token for the bot with `instagram_business_basic` and
-`instagram_business_manage_messages`. Keep `INSTAGRAM_PAGE_ACCESS_TOKEN` stable across deployments.
-It identifies the renewal chain and protects the refreshed credential in the database.
-All workers restore it at startup. The first renewal is due 25 hours after setup, then
-halfway through each new lifetime, at most 30 days apart. Failed checks retry after
-three hours. A revoked or already expired token needs a new dashboard token and a redeploy.
-See [Meta's token instructions](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login).
+### 2. Start the web app
 
-The daily Instagram token health workflow wakes the deployed backend and checks
-`/health/instagram`. A 503 means the check is missing, stale or failed, or expiry is close.
-Inspect Render logs for `[Instagram Token]`. The normal `/health` check stays independent.
-Keep the schedule enabled, especially if the service sleeps for long periods.
-
-Instagram initially routes new non-follower conversations to Requests. A successful API
-reply moves the chat to General. New reel senders get a brief acknowledgement before the
-save starts and their personal link when it finishes.
-
-**2. Web app**
+In a second terminal at the project root, run the following commands.
 
 ```bash
 cd frontend
@@ -290,45 +257,60 @@ npm install
 VITE_API_URL=http://localhost:8000 npm run dev
 ```
 
-On Windows PowerShell, run `$env:VITE_API_URL="http://localhost:8000"; npm run dev` instead. Then open http://localhost:5173 and paste a reel link to try it.
+In PowerShell, replace the last command with these two lines.
 
-**3. Tests**
+```powershell
+$env:VITE_API_URL = "http://localhost:8000"
+npm run dev
+```
+
+Open [localhost:5173](http://localhost:5173) and paste a reel link. Once it finishes processing, try a phrase from the transcript or open the reel’s Music section.
+
+### 3. Run the tests
+
+From the repository root with the virtual environment active, run the Python suite against a temporary SQLite database.
 
 ```bash
 pip install -r requirements-dev.txt
 pytest
 ```
 
-The suite uses a throwaway SQLite database and never calls Instagram or the AI providers.
+## Operations
+
+<details>
+<summary>Instagram token maintenance</summary>
+
+Use a long-lived Instagram Login token with `instagram_business_basic` and `instagram_business_manage_messages`. Commands require a configured app secret and signed incoming messages. Replies share the save confirmation delivery, deduplication and pause handling. See [Meta’s token instructions](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login), [permissions](https://developers.facebook.com/docs/instagram/platform/instagram-api/changelog/) and [messaging limits](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/changelog/).
+
+Keep `INSTAGRAM_PAGE_ACCESS_TOKEN` stable across deployments. It identifies the renewal chain and protects the refreshed credential restored by workers at startup. The first renewal is due after 25 hours. Subsequent checks run halfway through each token lifetime, at most 30 days apart. A failed check retries after three hours. Replace an expired or revoked token in the dashboard and redeploy.
+
+Keep the daily health workflow enabled. A `503` from `/health/instagram` can mean a missing, stale or failed check, or an approaching expiry. Look for `[Instagram Token]` in Render logs. The standard `/health` endpoint is independent. Instagram can initially route non-follower messages to Requests. A successful reply moves the chat to General.
+
+</details>
+
+<details>
+<summary>Feedback, admin controls and Discover moderation</summary>
+
+**Feedback** collects a category, rating, message and optional contact. Accounts listed in `ADMIN_USER_IDS` can open `#/admin` for feedback filters, account activity, model usage, transcription time and guest cleanup with a dry run. Other accounts receive a `404`. Seven-day search outcomes and response votes are aggregate counters without user IDs or query text.
+
+Use **Discover → Review listings** to review a public reel, confirm creator attribution and supply a public title, category and curated tools. Keep private titles, transcripts and DMs out of the listing. Approval requires publicly accessible Instagram metadata. Send removal requests with the original link via Feedback. Admins can select **Withdraw from all months**.
+
+Rankings break ties by shortcode or tool domain. Qualifying results cache for up to two minutes. Opt-outs, deletions and withdrawals invalidate the cache across workers. Public checks expire after ten minutes. Entries remain hidden while their availability is uncertain. Set `DISCOVER_TEST_USER_IDS` to comma-separated account IDs for exclusions and isolate test data.
+
+</details>
 
 ## Project structure
 
-```
-Reeldex/
-├── backend/
-│   ├── main.py            # App setup, CORS, startup migrations
-│   ├── routes.py          # Reels, collections, Ask Dex, saved chats, webhook
-│   ├── auth.py            # Bearer auth, ownership scoping, webhook signatures, rate limits, admin check
-│   ├── admin.py           # Admin panel: users, AI usage, time spent, feedback, guest cleanup
-│   ├── usage.py           # Per-user AI token and audio-second tracking
-│   ├── models.py          # Users, reels, transcripts, collections, saved chats, feedback, usage
-│   ├── downloader.py      # yt-dlp audio extraction, with ffmpeg and Mumbai helper fallbacks
-│   ├── transcriber.py     # Whisper transcription with fallback
-│   ├── summarizer.py      # Insights and topic classification
-│   ├── search.py          # Ranking and Ask Dex retrieval
-│   └── instagram_bot.py   # Webhook parsing and DM replies
-├── frontend/api/          # Audio helper, a serverless function in Vercel's Mumbai region
-├── frontend/src/
-│   ├── components/        # Vault, reel cards & table, reel detail, collections, Ask Dex, dialogs
-│   └── lib/               # API client, session, vault state hook, formatting & exports
-├── tests/               # 61 security, access-control and webhook tests (pytest)
-├── .github/workflows/   # CI: lint, build, startup on SQLite + Postgres, security tests
-├── Dockerfile
-└── render.yaml
-```
+| Path | Responsibility |
+| --- | --- |
+| [backend/](backend/) | API routes, account access, processing, search, database models and Instagram messages |
+| [frontend/src/components/](frontend/src/components/) | Vault, directories, reel detail, music, Ask Dex, collections, recap and Discover |
+| [frontend/src/lib/](frontend/src/lib/) | API client, session, search, state and export helpers |
+| [frontend/api/](frontend/api/) | Vercel audio helper |
+| [tests/](tests/) and [frontend/tests/](frontend/tests/) | Backend and frontend tests |
+| [.github/workflows/](.github/workflows/) | Continuous integration and scheduled checks |
+| [Dockerfile](Dockerfile) and [render.yaml](render.yaml) | API packaging and hosting |
 
 ## License
 
-**Proprietary. All rights reserved.** © 2026 Sayan Paul.
-
-The code is public so it can be viewed and evaluated, for example by recruiters. It is not open source: copying, reusing, modifying, redistributing or deploying any part of ReelDex is not allowed without written permission. See [LICENSE](LICENSE) for the full terms.
+**Proprietary. All rights reserved.** © 2026 Sayan Paul. This repository is public for viewing and evaluation. Copying, reuse, modification, redistribution and deployment require written permission. See [LICENSE](LICENSE) for the full terms.
