@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
-  ArrowDownWideNarrow, BookmarkCheck, Check, ChevronDown, CircleCheck, CircleDashed, Clapperboard,
-  Globe, Layers, Moon, Play, Star, Sun, UsersRound, Wrench,
+  ArrowDownWideNarrow, ArrowUpRight, BookmarkCheck, Check, ChevronDown, Clapperboard,
+  ExternalLink, UsersRound, Wrench,
 } from 'lucide-react';
 import { creatorsFor } from '../lib/vaultSearch';
-import { formatDate } from '../lib/format';
+import { cardTone, formatDate } from '../lib/format';
 import { Favourite, LibraryStatus, StepRow } from './PersonalControls';
-import './Directory.css';
 
 export function VaultTabs({ view, change, vault }) {
   const { reels, library } = vault;
@@ -38,126 +37,72 @@ export function VaultTabs({ view, change, vault }) {
   );
 }
 
-const themeKey = 'reeldex:directory-theme';
-function readTheme() {
-  try {
-    return localStorage.getItem(themeKey) === 'light' ? 'light' : 'dark';
-  } catch {
-    return 'dark';
-  }
-}
-
-const known = ['linkedin', 'claude', 'chatgpt', 'impeccablestyle', 'skipperui', '21stdev'];
-const filterIcon = { All: Layers, Favourites: Star, Tried: CircleCheck, Untried: CircleDashed, Unfinished: CircleDashed };
-function palette(name) {
-  const key = name.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const brand = known.indexOf(key);
-  const hash = Array.from(name).reduce((a, c) => (Math.imul(a, 31) + c.codePointAt(0)) >>> 0, 0);
-  return { brand, tone: brand < 0 ? hash % 6 : brand };
-}
-
-function initials(name) {
-  const text = name.replace(/^[@_]+/, '');
-  const words = text.split(/[._ -]+/).filter(Boolean);
-  const letters = words.length > 1
-    ? Array.from(words[0])[0] + Array.from(words[1])[0]
-    : Array.from(text).slice(0, 2).join('');
-  return (letters || '?').toUpperCase();
-}
-
-function Mark({ brand, name, creator }) {
-  let mark = initials(name);
-  if (!creator) {
-    if (brand === 0) mark = <b className="dx-in">in</b>;
-    if (brand === 1) mark = <svg viewBox="0 0 40 40" fill="currentColor">
-      {Array.from({ length: 13 }, (_, i) => <path key={i} transform={'rotate(' + (i * 360 / 13) + ' 20 20)'}
-        d={i % 2 ? 'M18 21 17.1 4 21 2 21.4 21Z' : 'M18 21 17 1 21 1.4 21.7 21Z'} />)}
-    </svg>;
-    if (brand === 2) mark = <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinejoin="round">
-      {Array.from({ length: 6 }, (_, i) => <path key={i} transform={'rotate(' + i * 60 + ' 20 20)'}
-        d="M15 23V8.8L22 4.8C28.5 1 35.1 7.8 33 14.6" />)}
-    </svg>;
-    if (brand === 3) mark = <svg viewBox="0 0 40 40" fill="currentColor">
-      <path d="M18.5 3c1 11 4 15 16 17-12 1-15 5-16 17-1.5-12-5-16-16-17 11-2 14.5-6 16-17Z" />
-      <path d="m32 2 1.6 5.4L39 9l-5.4 1.6L32 16l-1.6-5.4L25 9l5.4-1.6Z" />
-    </svg>;
-    if (brand === 4) mark = <svg viewBox="0 0 40 40" fill="currentColor">
-      <path d="m2 8 17 12L2 32V8Zm15 0 17 12-17 12V8Z" />
-      <path d="M36 8h3v24h-3z" />
-    </svg>;
-    if (brand === 5) mark = <b className="dx-21">21</b>;
-  }
-  return <span className="dx-mark" aria-hidden="true">{mark}</span>;
-}
-
 function Source({ reel, open }) {
   if (!reel) return null;
-  return <button type="button" onClick={() => open(reel.id)} className="dx-source">
-    <span>{reel.title || 'Open reel'}{reel.author && <small>@{reel.author}</small>}</span>
-    <Play size={15} aria-hidden="true" />
-  </button>;
+  return (
+    <button type="button" onClick={() => open(reel.id)}
+      className="flex w-full items-center justify-between gap-3 border-t border-current/20 py-3 text-left text-sm hover:underline">
+      <span className="min-w-0">{reel.title || 'Open reel'}
+        {reel.author && <span className="block opacity-90">@{reel.author.replace(/^@/, '')}</span>}
+      </span>
+      <ArrowUpRight size={16} className="shrink-0" aria-hidden="true" />
+    </button>
+  );
 }
 
-function ToolCard({ item, library, byId, open }) {
+function ToolCard({ item, library, byId, open, tone }) {
   const update = body => library.editTool(item, body);
-  const sources = item.sources.map(id => byId.get(id)).filter(Boolean);
-  const { tone, brand } = palette(item.name);
-  const category = item.category || 'Other';
   const website = /^https?:\/\//i.test(item.website || '') ? item.website : null;
-  return <article className="dx-card dx-tool" data-tone={tone}>
-    <div className="dx-art" aria-hidden="true" />
-    <div className="dx-top">
-      <Mark brand={brand} name={item.name} />
-      <div className="dx-fav"><Favourite noun="tool" active={item.favourite} onChange={favourite => update({ favourite })} /></div>
+  return <>
+    <div className="flex items-center justify-between gap-3 mb-4">
+      <span className="rd-pill h-auto min-h-7 whitespace-normal">{item.category || 'Other'}</span>
+      <Favourite noun="tool" active={item.favourite} onChange={favourite => update({ favourite })} />
     </div>
-    <h3>{item.name}</h3>
-    <p className="dx-category">{category}</p>
-    <p className="dx-desc">{item.purpose || (item.context ? 'Featured in “' + item.context + '”' : 'See the source reel for details.')}</p>
-    <div className="dx-actions">
-      <button type="button" className="dx-action" aria-pressed={item.tried} onClick={() => update({ tried: !item.tried })}>
-        {item.tried ? <Check size={16} /> : <CircleCheck size={16} />} {item.tried ? 'Tried' : 'Mark tried'}
+    <h3 className="rd-title text-2xl">{item.name}</h3>
+    <p className="mt-2 mb-5 text-[15px] opacity-90">
+      {item.purpose || (item.context ? 'Featured in “' + item.context + '”' : 'See the source reel for details.')}
+    </p>
+    <div className="mt-auto flex items-center flex-wrap gap-4">
+      <button type="button" aria-pressed={item.tried} onClick={() => update({ tried: !item.tried })}
+        className={`rd-btn rd-btn-sm ${!item.tried ? 'rd-btn-line' : tone === 'is-white' ? 'rd-btn-blue' : 'rd-btn-white'}`}>
+        {item.tried && <Check size={16} aria-hidden="true" />}{item.tried ? 'Tried' : 'Mark tried'}
       </button>
-      {website && <a className="dx-link" href={website} target="_blank" rel="noopener noreferrer">
-        <Globe size={16} /> Website
+      {website && <a className="inline-flex items-center gap-1 text-sm font-semibold hover:underline py-2"
+        href={website} target="_blank" rel="noopener noreferrer">
+        Website <ExternalLink size={15} aria-hidden="true" />
       </a>}
     </div>
-    <details className="dx-details">
-      <summary><Clapperboard size={17} />{sources.length} source {sources.length === 1 ? 'reel' : 'reels'}<ChevronDown size={17} /></summary>
-      {sources.map(r => <Source key={r.id} reel={r} open={open} />)}
+    <details className="group mt-4 border-t border-current/20 -mb-2">
+      <summary className="flex items-center cursor-pointer gap-2 min-h-11 list-none text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <Clapperboard size={16} aria-hidden="true" />
+        {item.sources.length} source {item.sources.length === 1 ? 'reel' : 'reels'}
+        <ChevronDown size={17} className="ml-auto group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      {item.sources.map(id => <Source key={id} reel={byId.get(id)} open={open} />)}
     </details>
-  </article>;
+  </>;
 }
 
-function CreatorCard({ item, byId, open, showCreator }) {
-  const { tone } = palette(item.name);
-  return <article className="dx-card dx-creator" data-tone={tone}>
-    <div className="dx-art" aria-hidden="true" />
-    <div className="dx-top"><Mark creator name={item.name} />
-      <span className="dx-saved"><Clapperboard size={15} />{item.sources.length} {item.sources.length === 1 ? 'save' : 'saves'}</span>
+function CreatorCard({ item, byId, open, showCreator, tone }) {
+  const { name, handle, sources, topics, latest } = item;
+  return <>
+    <div className="flex items-center justify-between gap-2 mb-5">
+      <span className="rd-pill">
+        <Clapperboard size={15} aria-hidden="true" />{sources.length} {sources.length === 1 ? 'save' : 'saves'}
+      </span>
+      {latest && <span className="rd-mono opacity-90">Latest {formatDate(latest)}</span>}
     </div>
-    <h3>{item.name}</h3>
-    <div className="dx-topics">{[...item.topics].map(topic => <span key={topic}>{topic}</span>)}</div>
-    <div className="dx-bottom">
-      <span className="dx-date">Latest {formatDate(item.latest)}</span>
-      {item.handle ? <button type="button" className="dx-action" onClick={() => showCreator(item.handle)}>
-        <Play size={15} />View reels
-      </button> : <Source reel={byId.get(item.sources[0])} open={open} />}
-    </div>
-  </article>;
+    <h3 className="rd-title text-[22px]">{name}</h3>
+    <p className="mt-2 mb-5 text-[15px] opacity-90">{[...topics].join(' · ')}</p>
+    {handle ? <button type="button" onClick={() => showCreator(handle)}
+      className={`rd-btn rd-btn-sm mt-auto self-start ${tone === 'is-white' ? 'rd-btn-ink' : 'rd-btn-white'}`}>
+      View reels <ArrowUpRight size={16} aria-hidden="true" />
+    </button> : <Source reel={byId.get(sources[0])} open={open} />}
+  </>;
 }
 
 export function Directory({ view, vault, query = '', open, showCreator }) {
   const { reels, library } = vault;
-  const [theme, setTheme] = useState(readTheme);
-  const nextTheme = theme === 'light' ? 'dark' : 'light';
-  function toggleTheme() {
-    setTheme(nextTheme);
-    try {
-      localStorage.setItem(themeKey, nextTheme);
-    } catch {
-      // Keep the current selection in memory when storage is disabled.
-    }
-  }
   const [filter, setFilter] = useState('All');
   const [sort, setSort] = useState('count');
   const byId = useMemo(() => new Map(reels.map(r => [r.id, r])), [reels]);
@@ -165,11 +110,10 @@ export function Directory({ view, vault, query = '', open, showCreator }) {
   const creators = view === 'Creators';
   const items = useMemo(() => {
     if (creators) return creatorsFor(reels);
-    if (tools) return (library.tools || []).filter(t => t.sources.some(id => byId.has(id)))
-      .sort((a, b) => b.sources.length - a.sources.length || a.name.localeCompare(b.name));
+    if (tools) return library.tools || [];
     return reels.flatMap(r => (library.reels?.[r.id]?.steps || []).filter(step => step.kept)
       .map(step => ({ key: r.id + '-' + step.key, step, reel: r })));
-  }, [creators, tools, reels, byId, library.tools, library.reels]);
+  }, [creators, tools, reels, library.tools, library.reels]);
 
   const q = query.toLowerCase().trim();
   const visible = items.filter(item => {
@@ -180,57 +124,58 @@ export function Directory({ view, vault, query = '', open, showCreator }) {
     return !q || [item.name, item.purpose, item.context, item.category, item.website, ...(item.topics || []),
       item.step?.text, item.reel?.title, item.reel?.author].join(' ').toLowerCase().includes(q);
   });
-  if (tools || creators) {
-    if (sort === 'name') visible.sort((a, b) => a.name.localeCompare(b.name));
-    else if (sort === 'least') visible.sort((a, b) => a.sources.length - b.sources.length);
-    else if (creators) visible.sort((a, b) => b.sources.length - a.sources.length);
+  if (sort === 'name') visible.sort((a, b) => a.name.localeCompare(b.name));
+  else if (tools || (creators && sort === 'least')) {
+    const direction = sort === 'least' ? 1 : -1;
+    visible.sort((a, b) => direction * (a.sources.length - b.sources.length) ||
+      (tools ? a.name.localeCompare(b.name) : b.latest.localeCompare(a.latest)));
   }
   const filters = tools ? ['All', 'Favourites', 'Tried', 'Untried'] : ['All', 'Unfinished'];
   return (
-    <section className="dx-directory" aria-label={view} data-dx-theme={theme}>
-      <div className="dx-wrap">
-        <div className="dx-head">
-          <div className="dx-title">
-            <h2>{view} <span aria-live="polite">{visible.length}</span></h2>
-            <button type="button" className="dx-theme" onClick={toggleTheme}
-              title={'Use ' + nextTheme + ' directory theme'} aria-label={'Use ' + nextTheme + ' directory theme'}>
-              {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-            </button>
-          </div>
-          <div className="dx-controls">
-            {!creators && <div className="dx-filters" role="group" aria-label="Filter">
-              {filters.map(label => {
-                const Icon = filterIcon[label];
-                return <button type="button" key={label} aria-pressed={filter === label} onClick={() => setFilter(label)}>
-                  <Icon size={16} aria-hidden="true" />{label}
-                </button>;
-              })}
-            </div>}
-            {(tools || creators) && <label className="dx-sort">
-              <ArrowDownWideNarrow size={17} />
-              <select aria-label="Sort by" value={sort} onChange={e => setSort(e.target.value)}>
-                <option value="count">{tools ? 'Most reels' : 'Most saves'}</option>
-                <option value="least">{tools ? 'Fewest reels' : 'Fewest saves'}</option>
-                <option value="name">Name A–Z</option>
-              </select>
-              <ChevronDown size={15} />
-            </label>}
-          </div>
+    <section className="rd-paper min-h-[70vh]" aria-label={view}>
+      <div className="rd-wrap pt-7 md:pt-10 pb-32">
+        <div className="flex flex-wrap items-center lg:items-end gap-x-4 gap-y-4 mb-6 md:mb-8">
+          <h2 className="rd-display text-[clamp(36px,6vw,76px)] mr-auto">
+            {view}<span className="ml-2 md:ml-3 text-[var(--blue)]" aria-live="polite">{visible.length}</span>
+          </h2>
+          {!creators && <div className={`flex flex-wrap gap-2 ${tools ? 'max-lg:order-last max-lg:w-full' : ''}`} role="group" aria-label="Filter">
+            {filters.map(label => <button type="button" key={label} className="rd-chip max-sm:px-2 max-sm:text-[13px]"
+              aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</button>)}
+          </div>}
+          {(tools || creators) && <label className="relative flex items-center">
+            <ArrowDownWideNarrow className="absolute left-3 pointer-events-none hidden sm:block" size={17} aria-hidden="true" />
+            <select aria-label="Sort by" className="h-10 rounded border border-current pl-3 sm:pl-9 pr-8 text-sm font-semibold appearance-none cursor-pointer bg-white"
+              value={sort} onChange={e => setSort(e.target.value)}>
+              <option value="count">{tools ? 'Most reels' : 'Most saves'}</option>
+              <option value="least">{tools ? 'Fewest reels' : 'Fewest saves'}</option>
+              <option value="name">Name A–Z</option>
+            </select>
+            <ChevronDown className="absolute right-2 pointer-events-none" size={16} aria-hidden="true" />
+          </label>}
         </div>
         {!creators && <LibraryStatus library={library} />}
         {(creators || library.ready) && (visible.length === 0 ?
-          <div className="dx-empty"><p>{q || filter !== 'All' ? 'No matches. Try a different search or filter.' :
-            tools ? 'Tools mentioned in your saved reels will appear here.' : creators ? 'Creators will appear here when you save reels.' : 'Bookmark a step in a reel’s checklist to keep it here.'}</p>
-            {filter !== 'All' && <button type="button" className="dx-action" onClick={() => setFilter('All')}>Show all</button>}
+          <div className="rounded-lg bg-white p-6">
+            <p>{q || filter !== 'All' ? 'No matches. Try a different search or filter.' :
+              tools ? 'Tools mentioned in your saved reels will appear here.' : creators ? 'Creators will appear here when you save reels.' : 'Bookmark a step in a reel’s checklist to keep it here.'}</p>
+            {filter !== 'All' && <button type="button" className="rd-btn rd-btn-sm rd-btn-ink mt-4" onClick={() => setFilter('All')}>Show all</button>}
           </div> :
-          <div className="dx-grid">
-            {visible.map(item => tools ?
-              <ToolCard key={item.key} item={item} library={library} byId={byId} open={open} /> : creators ?
-              <CreatorCard key={item.key} item={item} byId={byId} open={open} showCreator={showCreator} /> :
-              <article key={item.key} className="dx-card dx-step">
-                <StepRow library={library} id={item.reel.id} step={item.step} />
-                <Source reel={item.reel} open={open} />
-              </article>)}
+          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 has-[details[open]]:items-start">
+            {visible.map((item, i) => {
+              const tone = cardTone(i);
+              if (!tools && !creators) return (
+                <article key={item.key} className="min-w-0 flex flex-col gap-4 rounded-lg bg-white px-5 pt-4 pb-1 [overflow-wrap:anywhere] self-start">
+                  <StepRow library={library} id={item.reel.id} step={item.step} />
+                  <Source reel={item.reel} open={open} />
+                </article>
+              );
+              return (
+                <article key={item.key} className={`rd-card ${tone} min-w-0 min-h-0 cursor-default [overflow-wrap:anywhere] [&.is-blue_:focus-visible]:outline-white`}>
+                  {tools ? <ToolCard item={item} tone={tone} library={library} byId={byId} open={open} /> :
+                    <CreatorCard item={item} tone={tone} byId={byId} open={open} showCreator={showCreator} />}
+                </article>
+              );
+            })}
           </div>)}
       </div>
     </section>

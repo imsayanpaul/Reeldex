@@ -1,4 +1,7 @@
-// Text, link and export helpers shared across the app.
+// Display, link and export helpers shared across the app.
+
+const CARD_TONES = ['is-white', 'is-blue', 'is-gray'];
+export const cardTone = index => CARD_TONES[index % CARD_TONES.length];
 
 export const IN_FLIGHT = ['processing', 'downloading', 'transcribing'];
 export const isPending = (reel) => IN_FLIGHT.includes(reel?.status);

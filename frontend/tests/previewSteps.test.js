@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { previewSteps, previewTools } from '../src/lib/previewSteps.js';
+import { previewSteps, previewTools, toolsForReels } from '../src/lib/previewSteps.js';
+
+test('a vault refresh drops deleted tool sources without mutating the library snapshot', () => {
+  const tools = [
+    { key: 'a', sources: [7, 8, 9] },
+    { key: 'b', sources: [7] },
+  ];
+  const visible = toolsForReels(tools, [{ id: 8 }, { id: 9 }]);
+  assert.deepEqual(visible, [{ key: 'a', sources: [8, 9] }]);
+  assert.deepEqual(tools[0].sources, [7, 8, 9]);
+  assert.equal(toolsForReels(undefined, []), undefined);
+});
 
 const reels = {
   7: { note: 'Keep this', steps: [{ key: 'a', done: false, kept: true }, { key: 'b', done: false }] },

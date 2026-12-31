@@ -4,10 +4,8 @@ import { ReelStar } from './PersonalControls';
 import { InstagramLink, LinkSavedBadge } from './InstagramLink';
 import { AlertTriangle, ArrowUpRight, Check, FolderInput, Loader2, RotateCw } from 'lucide-react';
 import { reelThumb } from '../lib/api';
-import { formatDate, isPending, STATUS_LABEL, summaryText } from '../lib/format';
+import { cardTone, formatDate, isPending, STATUS_LABEL, summaryText } from '../lib/format';
 import { prefetchReel } from '../lib/reelCache';
-
-const TONES = ['is-white', 'is-blue', 'is-gray'];
 
 export const NO_SPEECH_LINE = 'No one really talks in this reel, so there’s nothing to summarise.';
 
@@ -25,7 +23,7 @@ function ReelCardBase({ reel, library, index, selecting, selected, onOpen, onTog
   const pending = isPending(reel);
   const failed = reel.status === 'failed';
   const linkOnly = failed && reel.link_only;
-  const tone = failed ? 'is-gray' : TONES[index % TONES.length];
+  const tone = failed ? 'is-gray' : cardTone(index);
   const summary = reel.no_speech && !reel.from_caption
     ? NO_SPEECH_LINE
     : summaryText(reel.summary) || reel.preview_text;

@@ -19,6 +19,18 @@ export function previewSteps(reels, changes, token) {
   return visible;
 }
 
+// Reels can refresh before the library. Keep tab counts, source lists and the
+// first source used for tool edits in sync until the new library arrives.
+export function toolsForReels(tools, reels) {
+  if (!tools) return tools;
+  const ids = new Set(reels.map(reel => reel.id));
+  return tools.flatMap(tool => {
+    const sources = tool.sources.filter(id => ids.has(id));
+    if (!sources.length) return [];
+    return sources.length === tool.sources.length ? tool : { ...tool, sources };
+  });
+}
+
 export function previewTools(tools, changes, token) {
   const updates = changes.filter(c => c.token === token && c.body.tool_key);
   if (!tools || !updates.length) return tools;

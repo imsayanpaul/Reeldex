@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from './api';
 import { getToken } from './session';
-import { previewSteps, previewTools } from './previewSteps';
+import { previewSteps, previewTools, toolsForReels } from './previewSteps';
 
 // Private fields stay in memory, outside the persistent card and transcript caches.
 export function useLibrary(token, reels) {
@@ -106,7 +106,8 @@ export function useLibrary(token, reels) {
   }, [token]);
 
   const current = snapshot?.token === token && token === getToken() ? snapshot : null;
-  const visibleTools = useMemo(() => previewTools(current?.tools, changes, token), [current?.tools, changes, token]);
+  const tools = useMemo(() => toolsForReels(current?.tools, reels), [current?.tools, reels]);
+  const visibleTools = useMemo(() => previewTools(tools, changes, token), [tools, changes, token]);
   const visibleReels = useMemo(() => previewSteps(current?.reels, changes, token), [current?.reels, changes, token]);
   return {
     ready: !!current, error: !!token && failed === token, refresh, busy,
