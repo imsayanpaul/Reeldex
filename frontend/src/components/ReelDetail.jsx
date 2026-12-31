@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cacheOpenedSummary } from '../lib/session';
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, Download, FileText, FolderInput, Info, Languages, Loader2, RotateCw, Trash2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, Download, FileText, FolderInput, Info, Languages, Loader2, Pause, Play, RotateCw, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
+import { useReadAloud } from '../lib/useReadAloud';
 import { toast } from 'sonner';
 import {
   cleanActions, copyText, downloadFile, fileSafe, formatDate, isPending, linkify,
@@ -33,6 +34,23 @@ function Section({ title, children, action }) {
       {children}
     </section>
   );
+}
+
+function ReadButton({ reader, part }) {
+  const phase = reader.state?.part === part ? reader.state.phase : null;
+  const [Icon, label] = {
+    loading: [Loader2, 'Preparing…'], playing: [Pause, 'Pause'], paused: [Play, 'Resume'], ready: [Play, 'Play'],
+  }[phase] || [Volume2, 'Read aloud'];
+  return <div className="inline-flex gap-2" role="group" aria-label={part + ' playback'}>
+    <button type="button" className="rd-btn rd-btn-blue rd-btn-sm" disabled={phase === 'loading'}
+      onClick={() => reader.toggle(part)}>
+      <Icon size={16} className={phase === 'loading' ? 'motion-safe:animate-spin' : ''} />
+      <span aria-live="polite">{label}</span>
+    </button>
+    {phase && <button type="button" className="rd-btn rd-btn-line rd-btn-sm" aria-label="Stop reading" title="Stop reading" onClick={reader.stop}>
+      <Square size={14} fill="currentColor" />
+    </button>}
+  </div>;
 }
 
 function ReelSkeleton() {
@@ -130,6 +148,8 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
   const summary = showTranslated && tr?.translated_summary ? tr.translated_summary : summaryText(t?.summary || data?.summary);
   const fullText = showTranslated && tr?.translated_text ? tr.translated_text : t?.full_text || '';
   const segments = showTranslated ? [] : (t?.segments || []).filter((s) => s && s.text);
+  const readingEnglish = !!(showTranslated && tr?.translated_text);
+  const reader = useReadAloud(reelId, fullText, readingEnglish, data?.caption, t?.language);
 
   const toggleTranslate = async () => {
     if (showTranslated) { setShowTranslated(false); return; }
@@ -351,7 +371,7 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
                     </Section>
                   )}
 
-                  {fullText && !slides.length && (
+                  {fullText.trim() && !slides.length && (
                     <Section
                       title="Transcript"
                       action={segments.length > 0 && (
@@ -361,6 +381,7 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
                       )}
                     >
                       <div className="flex flex-wrap gap-2 mb-4">
+                        <ReadButton reader={reader} part={readingEnglish ? 'translation' : 'transcript'} />
                         <button type="button" className="rd-btn rd-btn-line rd-btn-sm" onClick={copyTranscript}>
                           {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy'}
                         </button>
@@ -388,9 +409,10 @@ export function ReelDetail({ reelId, onAsk, onOpen, initialSlide, match, vault, 
                     </Section>
                   )}
 
-                  {data.caption && (
+                  {data.caption?.trim() && (
                     <Section
                       title="Caption"
+                      action={data.status === 'completed' && <ReadButton reader={reader} part="caption" />}
                     >
                       <p id={match?.field === 'caption' ? 'matched-passage' : undefined} className="m-0 text-[15px] leading-relaxed text-white/80 whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {linkify(captionOpen || data.caption.length <= CAPTION_PREVIEW ? data.caption : `${data.caption.slice(0, CAPTION_PREVIEW).trimEnd()}…`,

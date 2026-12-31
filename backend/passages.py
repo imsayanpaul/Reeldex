@@ -1,5 +1,6 @@
 """Find short evidence within an owned reel. Never send whole search documents to the client."""
 import re
+import unicodedata
 
 # Keep combining marks with their words, including Hindi and Bengali vowel signs.
 WORD = re.compile(r"(?:[^\W_]|[\u0300-\u036f\u0900-\u0dff])+", re.UNICODE)
@@ -154,6 +155,54 @@ def candidates(question, docs, history):
     return ranked[:20]
 
 
+def _quoted_in(quote, text):
+    """Do not verify a heading alone, or a prefix cut through a word or vowel sign."""
+    if quote.endswith((":", "：")):
+        return False
+    for match in re.finditer(re.escape(quote), text):
+        after = text[match.end():match.end() + 1]
+        if not after:
+            return True
+        if unicodedata.category(after).startswith("M"):
+            continue
+        if (quote[-1].isalnum() or unicodedata.category(quote[-1]).startswith("M")) and after.isalnum():
+            # CJK writing does not require spaces between words.
+            if not re.search(r"[\u3040-\u30ff\u3400-\u9fff]", after):
+                continue
+        return True
+    return False
+
+
+def caption_lookup(question, doc):
+    """A direct request for one clearly labelled caption block needs no model."""
+    question = question.casefold().strip(" ?!.।")
+    label = re.sub(r"^(?:what(?:['’]?s| is| are)|give me|show me|tell me) ", "", question)
+    label = re.sub(r"^(?:the )?(?:full |exact )?", "", label)
+    label = re.sub(r" (?:kya hai|क्या है)$", "", label)
+    if not 2 <= len(label) <= 48:
+        return None
+    labels = {"mantra", "मंत्र", "मन्त्र"} if label in {"mantra", "मंत्र", "मन्त्र"} else {label}
+    blocks = []
+    caption = (doc.get("caption") or "").strip()
+    for match in re.finditer(r"(?m)^[^\w\n]*([^\n:：]{1,48})[:：]", caption):
+        heading = match[1].strip()
+        if heading.casefold() in labels:
+            text = re.split(r"\n\s*\n", caption[match.end():], maxsplit=1)[0].strip()
+            blocks.append((heading, text))
+    if len(blocks) != 1:
+        return None
+    heading, text = blocks[0]
+    if not 6 <= len(text) <= 350 or re.search(r"https?://|[<>\[\]|]", heading + text):
+        return None
+    # Keep the original line breaks for highlighting the exact passage in the panel.
+    flat = " ".join(text.split())
+    result = cited_answer(f"- **{heading}** — {flat} [S1] | {flat}", {1: doc})
+    if not result["citations"]:
+        return None
+    result["citations"][0]["match"] = {"field": "caption", "text": text}
+    return result
+
+
 def cited_answer(raw, sources):
     """Only accept marked claims backed by a verbatim passage from the specified reel."""
     lines, citations, seen = [], [], {}
@@ -172,7 +221,7 @@ def cited_answer(raw, sources):
         if not doc or len(quote) < 6 or len(quote) > 350 or re.search(r"https?://|\]\(", claim):
             continue
         source = next(((kind, text, loc) for kind, text, loc in _sources(doc)
-                       if isinstance(text, str) and norm(quote) in norm(text)), None)
+                       if isinstance(text, str) and _quoted_in(norm(quote), norm(text))), None)
         if not source:
             continue
         kind, _, loc = source

@@ -44,7 +44,7 @@ from backend.auth import (
     read_token, require_user, owned_reels, get_owned_reel, verify_meta_signature, rate_limit, touch_last_seen,
 )
 from backend.config import settings
-from backend import music, usage
+from backend import music, speech, usage
 
 router = APIRouter()
 
@@ -1143,11 +1143,7 @@ async def identify_music(reel_id: int, request: Request, user: User = Depends(re
     return {"music_tracks": tracks}
 
 
-@router.get("/reels/{reel_id}")
-def get_reel_detail(reel_id: int, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    """Full transcript, timestamps and metadata for one of the user's reels."""
-    reel = get_owned_reel(db, user, reel_id)
-    t = reel.transcript
+def _transcript_content(t):
     segments_data: List[Any] = []
     full_text_val = ""
     if t:
@@ -1159,6 +1155,37 @@ def get_reel_detail(reel_id: int, user: User = Depends(require_user), db: Sessio
         elif isinstance(t.segments, list):
             segments_data = t.segments
         full_text_val = t.full_text or " ".join(s.get("text", "").strip() for s in segments_data if isinstance(s, dict))
+    return full_text_val, segments_data
+
+
+@router.post("/reels/{reel_id}/read-aloud", dependencies=[Depends(rate_limit("read-aloud", 12, 60))])
+def read_aloud(reel_id: int, language: str = Query(pattern="^[a-z]{2,3}$"),
+               part: Literal["transcript", "translation", "caption"] = "transcript",
+               user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """Fallback for browsers without a matching local voice. Never accept arbitrary text."""
+    reel = get_owned_reel(db, user, reel_id)
+    t = reel.transcript
+    if reel.status != "completed":
+        raise HTTPException(409, "Choose a finished reel to read aloud.")
+    if part == "caption":
+        text = reel.caption
+    elif not t or reel.slides:
+        raise HTTPException(409, "This reel has no transcript to read.")
+    else:
+        text = t.translated_text if part == "translation" else _transcript_content(t)[0]
+    if not text or not text.strip():
+        raise HTTPException(409, "This text is unavailable. Reopen the reel and try again.")
+    db.rollback()
+    audio = speech.render(text, "en" if part == "translation" else language)
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/reels/{reel_id}")
+def get_reel_detail(reel_id: int, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """Full transcript, timestamps and metadata for one of the user's reels."""
+    reel = get_owned_reel(db, user, reel_id)
+    t = reel.transcript
+    full_text_val, segments_data = _transcript_content(t)
 
     data = reel_card(reel)
     data["slides"] = reel.slides or []

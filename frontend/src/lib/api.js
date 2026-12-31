@@ -11,8 +11,8 @@ export class ApiError extends Error {
 }
 
 // JSON request with the session token in the Authorization header (never the URL)
-export async function api(path, { method = 'GET', body, signal } = {}) {
-  const headers = { Accept: 'application/json' };
+export async function api(path, { method = 'GET', body, signal, audio = false } = {}) {
+  const headers = { Accept: audio ? 'audio/mpeg' : 'application/json' };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   const binary = body instanceof ArrayBuffer;
@@ -32,6 +32,10 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     throw new ApiError('Can’t reach ReelDex. Check your connection and try again.', 0);
   }
 
+  if (audio && res.ok) {
+    if (!res.headers.get('content-type')?.startsWith('audio/')) throw new ApiError('Audio unavailable. Try again.', res.status);
+    return res.blob();
+  }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const detail = typeof data?.detail === 'string' ? data.detail : null;

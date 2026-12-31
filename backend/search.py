@@ -3,7 +3,7 @@ import re
 from typing import List, Dict, Any, Optional
 from backend.config import settings
 from backend import usage
-from backend.passages import candidates, cited_answer
+from backend.passages import candidates, caption_lookup, cited_answer
 
 def tokenize(text: str) -> List[str]:
     """Tokenizes text into normalized lowercase alphanumeric words."""
@@ -152,6 +152,32 @@ def sanitize_ai_response(text: str) -> str:
 
     return cleaned.strip()
 
+def _excerpt(text, limit):
+    if len(text) <= limit:
+        return text
+    return re.sub(r"\S+$", "", text[:limit]).rstrip() + "…"
+
+
+def _single_reel_context(doc, excerpt):
+    # Captions are stored up to 5,000 characters. Budget fields independently so
+    # a long introduction, summary or transcript cannot crowd out the caption.
+    transcript = doc.get("full_text") or " ".join(
+        s.get("text") or "" for s in doc.get("segments") or [] if isinstance(s, dict)
+    )
+    lines = [f"[S1] {doc['title']} by {doc.get('author') or 'unknown'}",
+             "Caption:\n" + _excerpt(doc.get("caption") or "", 5000),
+             "Transcript:\n" + _excerpt(transcript, 9000)]
+    if excerpt:
+        lines.append("Relevant excerpt: " + excerpt)
+    if doc.get("slides"):
+        lines.append("Slide text:\n" + _excerpt("\n".join(s.get("text") or "" for s in doc["slides"]), 5000))
+    lines.append("Summary: " + _excerpt(doc.get("summary") or "", 1000))
+    actions = [str(a.get("text") or a.get("name") or "") if isinstance(a, dict) else str(a)
+               for a in doc.get("action_items") or []]
+    lines.append("Steps and tools: " + _excerpt("\n".join(actions), 1200))
+    return "\n".join(lines)
+
+
 def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], history: Optional[List[Dict[str, Any]]] = None, *, scope=None) -> Dict[str, Any]:
     """
     RAG (Retrieval-Augmented Generation) Chat Engine:
@@ -164,6 +190,12 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
             "citations": []
         }
 
+    single = scope == "reel" and len(reels_context) == 1
+    if single:
+        direct = caption_lookup(user_question, reels_context[0])
+        if direct:
+            return direct
+
     clean_question = (scope or "vault") + ":" + user_question.strip().lower()
 
     is_followup = bool(history)
@@ -171,6 +203,9 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
     # Check Query Response Cache (0 Token Consumption) - only for single-turn non-followup queries
     if not is_followup:
         reel_ids_key = ",".join(str(r.get("id")) for r in sorted(reels_context, key=lambda x: x.get("id") or 0))
+        if single:
+            # A later transcription or a corrected caption must invalidate an old answer.
+            reel_ids_key += ":" + _single_reel_context(reels_context[0], "")
         cache_key = hashlib.md5(f"{clean_question}::{reel_ids_key}".encode()).hexdigest()
         now = time.time()
         if cache_key in AI_QUERY_CACHE:
@@ -191,6 +226,10 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
         ranked.extend((0, doc, None) for doc in reels_context if doc["id"] not in used)
     for idx, (_, doc, passage) in enumerate(ranked[:20], 1):
         excerpt = passage["text"] if passage else ""
+        if single:
+            sources[idx] = doc
+            blocks.append(_single_reel_context(doc, excerpt))
+            continue
         lines = [f"[S{idx}] {doc['title']} by {doc.get('author') or 'unknown'}",
                  excerpt, (doc.get("summary") or "")[:400], (doc.get("full_text") or "")[:500],
                  (doc.get("caption") or "")[:250]]
@@ -218,6 +257,12 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
         system_prompt += (
             " Answer only about the current source set. Prior messages provide context, not evidence. "
             "When asked for a plan, write ordered actionable steps, one verifiable step per bullet."
+        )
+    if single:
+        system_prompt += (
+            " For exact wording, read the caption and transcript, including the lines after a heading. "
+            "Give the complete requested passage in its original script. Never substitute a heading or "
+            "a cut-off phrase. Each quote must contain complete words and fit on one line."
         )
     if scope == "selection":
         system_prompt += (
@@ -304,8 +349,6 @@ def ask_reels_ai(user_question: str, reels_context: List[Dict[str, Any]], histor
         if len(covered) < len(reels_context):
             result["answer"] += f"\n\nVerified evidence from {len(covered)} of {len(reels_context)} selected reels. The other sources could not be verified."
     if not is_followup and result["citations"]:
-        reel_ids_key = ",".join(str(r.get("id")) for r in sorted(reels_context, key=lambda x: x.get("id") or 0))
-        cache_key = hashlib.md5(f"{clean_question}::{reel_ids_key}".encode()).hexdigest()
         AI_QUERY_CACHE[cache_key] = {"timestamp": time.time(), "response": result}
         if len(AI_QUERY_CACHE) > 500:
             AI_QUERY_CACHE.pop(next(iter(AI_QUERY_CACHE)))

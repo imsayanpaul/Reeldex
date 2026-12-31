@@ -101,6 +101,7 @@ The Vault has four sections. **Reels** holds the original saves. The other three
 Read the summary, key points, tools, links, promo codes and steps where available. Star the reel or add a private **Why I saved this** note of up to 2,000 characters.
 
 - Read a timestamped transcript, translate it to English, copy it or download text (`.txt`) or timed subtitles (`.srt`).
+- Tap **Read aloud** beside the transcript or caption. Pause, resume or stop at any time. The English view reads the translated transcript. ReelDex uses a matching local voice when available. On Android or when a device voice is unavailable, ReelDex generates speech on its server from up to 12,000 characters of saved text and keeps no audio file.
 - Read extracted slide text in order. The summary indicates when it covers only some slides or just the cover and caption.
 - For reels without enough speech, ReelDex can summarise the creator’s caption. A transcript needs at least five distinct words to count as speech.
 - Open the original on Instagram, move the reel to a collection or retry failed processing.
@@ -112,6 +113,8 @@ Read the summary, key points, tools, links, promo codes and steps where availabl
 Ask *“Which free design tools did I save, and what does each one do?”* across your Vault. Focus on a single reel, a folder or a smart collection. Select two to five completed reels to compare advice and look for disagreements.
 
 Answers link numbered sources to saved reels. ReelDex checks that supporting excerpts appear in the cited reel. You can follow the citation to judge the creator’s advice for yourself.
+
+**Ask this reel** can quote a clearly labelled section of the caption directly. For other questions in this view, the AI provider can receive the saved caption (up to 5,000 characters), up to 9,000 transcript characters, a relevant excerpt, slide text, the summary and action items.
 
 Choose **Show more results** to keep looking. For supported answers, choose **Make checklist** or **Learning plan** to work through the steps. Save a chat once to keep new answers and progress across devices. Copy an answer for WhatsApp, copy Markdown or download a `.md` file.
 
@@ -218,6 +221,8 @@ The web app renders cached results first, lazy-loads thumbnails and loads Markdo
 ## Running locally
 
 Use Python 3.10+, Node.js compatible with the frontend dependencies, FFmpeg and a [Groq API key](https://console.groq.com/). See the [licence](LICENSE) for permitted use.
+
+For the optional server reading voice, install [eSpeak NG](https://github.com/espeak-ng/espeak-ng) and make sure both `espeak-ng` and `ffmpeg` are on your PATH. The Docker image includes both.
 
 ```bash
 git clone https://github.com/imsayanpaul/Reeldex.git
