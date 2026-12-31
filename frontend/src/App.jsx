@@ -8,12 +8,12 @@ import { Nav, TabBar, VIEWS } from './components/Nav';
 import { VaultView } from './components/VaultView';
 import { CollectionsView } from './components/CollectionsView';
 import { SharedCollection } from './components/ShareCollection';
+import Discover from './components/Discover';
 import AskDex from './components/AskDex';
 import { ReelDetail } from './components/ReelDetail';
 import { CollectionPicker, PairDialog, PromptDialog } from './components/Dialog';
 import { FeedbackDialog } from './components/FeedbackDialog';
 
-const Discover = lazy(() => import('./components/Discover'));
 const MonthRecap = lazy(() => import('./components/MonthRecap'));
 const AdminView = lazy(() => import('./components/AdminView'));
 
@@ -153,11 +153,9 @@ export default function App() {
           <CollectionsView onAsk={startScoped} vault={vault} collectionId={route.collectionId} onOpenCollection={openCollection} onOpen={openReel} onMove={onMove} />
         )}
         {route.view === 'discover' && (
-          <Suspense fallback={<div role="status" className="rd-wrap py-12">Loading Discover…</div>}>
-            <Discover key={vault.session?.user_id} vault={vault} onOpen={openReel}
-              onLink={() => setPairOpen(true)} onFeedback={() => setFeedbackOpen(true)}
-              onRecap={() => { go({ view: 'vault', recap: true }); window.scrollTo(0, 0); }} />
-          </Suspense>
+          <Discover vault={vault} onOpen={openReel}
+            onLink={() => setPairOpen(true)} onFeedback={() => setFeedbackOpen(true)}
+            onRecap={() => { go({ view: 'vault', recap: true }); window.scrollTo(0, 0); }} />
         )}
         {route.view === 'ask' && (
           <AskDex key={JSON.stringify(scope)} scope={scope} setScope={setScope} messages={messages} setMessages={setMessages} chatId={chatId} setChatId={setChatId} onOpen={openReel} reelCount={vault.stats.reels} />
