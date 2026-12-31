@@ -34,7 +34,8 @@ export async function api(path, { method = 'GET', body, signal, audio = false } 
 
   if (audio && res.ok) {
     if (!res.headers.get('content-type')?.startsWith('audio/')) throw new ApiError('Audio unavailable. Try again.', res.status);
-    return res.blob();
+    const parts = Number(res.headers.get('X-Reading-Parts')) || 1;
+    return { blob: await res.blob(), parts };
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {

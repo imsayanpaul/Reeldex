@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     # Comma-separated Instagram usernames whose linked ReelDex account is an admin.
     # The username is only ever filled in from Instagram after DM pairing, so it can't be typed in.
     ADMIN_INSTAGRAM_USERNAMES: str = "imsayanpaul"
-    # Helper in Vercel's Mumbai region for reels whose sound Instagram withholds from the
-    # server's region (frontend/api/reel_audio.py). Off unless the secret is set on both sides.
+    # Shared by the audio lookup and narration functions on the ReelDex frontend host.
+    # Off unless the secret is set on both sides.
     REEL_HELPER_SECRET: Optional[str] = None
     REEL_HELPER_URL: Optional[str] = None
     

@@ -5,7 +5,8 @@
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ],
   "functions": {
-    "api/reel_audio.py": { "maxDuration": 30 }
+    "api/reel_audio.py": { "maxDuration": 30 },
+    "api/narrate.py": { "maxDuration": 60 }
   },
   "rewrites": [
     {

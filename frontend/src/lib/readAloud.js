@@ -32,7 +32,8 @@ export function speechChunks(text) {
 }
 
 export function localVoice(synth, language) {
-  return synth?.getVoices().find(v =>
+  const matches = synth?.getVoices().filter(v =>
     v.localService && v.lang.toLowerCase().split(/[-_]/)[0] === language
-  );
+  ) || [];
+  return matches.find(v => /natural|premium|enhanced|neural/i.test(v.name)) || matches[0];
 }

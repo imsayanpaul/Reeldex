@@ -9,6 +9,8 @@ function playback({ text, language, path, update, finish }) {
   const { signal } = ctrl;
   const token = getToken();
   const synth = window.speechSynthesis;
+  const neural = language === 'hi' || language === 'en';
+  const voice = /Android/i.test(navigator.userAgent) ? null : localVoice(synth, language);
   let utterance, audio, url, timer;
   const stop = () => {
     ctrl.abort();
@@ -35,26 +37,54 @@ function playback({ text, language, path, update, finish }) {
     }
   }
 
-  async function backup() {
-    timer = setTimeout(() => fail('Preparing audio took too long. Try again.'), 30000);
+  async function getPart(index) {
+    const request = new AbortController();
+    const cancel = () => request.abort();
+    signal.addEventListener('abort', cancel);
+    const timeout = setTimeout(cancel, neural ? 56000 : 30000);
     try {
-      const blob = await api(path, { method: 'POST', audio: true, signal });
-      clearTimeout(timer);
-      if (signal.aborted) return;
-      if (getToken() !== token) return finish();
-      url = URL.createObjectURL(blob);
-      audio = new Audio(url);
-      audio.onended = () => { if (!signal.aborted) finish(); };
-      audio.onerror = () => fail();
-      await playAudio();
-    } catch (err) { fail(err.message); }
+      const endpoint = neural ? path + '&chunk=' + index : path;
+      return await api(endpoint, { method: 'POST', audio: true, signal: request.signal });
+    } catch (err) {
+      // A prefetched error belongs to the next passage, not the current one.
+      return { error: request.signal.aborted ? 'Preparing audio took too long. Try again.' : err.message };
+    } finally {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', cancel);
+    }
   }
 
-  function start() {
-    // Android WebViews can terminate speech on pause. Media playback supports
-    // pause and resume consistently there, even without a Web Speech engine.
-    const voice = /Android/i.test(navigator.userAgent) ? null : localVoice(synth, language);
-    if (!voice || !window.SpeechSynthesisUtterance) return backup();
+  async function stream(index, pending) {
+    update('loading');
+    const { blob, parts, error } = await pending;
+    if (signal.aborted) return;
+    if (getToken() !== token) return finish();
+    if (error) {
+      if (!index && neural && voice && window.SpeechSynthesisUtterance) {
+        toast('Natural voice unavailable. Using your device voice.', { position: 'bottom-center', duration: 2500 });
+        return readOnDevice();
+      }
+      return fail(error);
+    }
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(blob);
+    // Reuse the same player on mobile. Only keep one upcoming passage in memory.
+    audio ??= new Audio();
+    audio.src = url;
+    audio.onerror = () => fail();
+    let next;
+    audio.onplaying = () => {
+      if (!signal.aborted && !next && index + 1 < parts) next = getPart(index + 1);
+    };
+    audio.onended = () => {
+      if (signal.aborted) return;
+      if (index + 1 < parts) stream(index + 1, next || getPart(index + 1));
+      else finish();
+    };
+    await playAudio();
+  }
+
+  function readOnDevice() {
     const chunks = speechChunks(text);
     function read(index) {
       if (signal.aborted) return;
@@ -68,7 +98,7 @@ function playback({ text, language, path, update, finish }) {
         clearTimeout(timer);
         utterance = null;
         synth.cancel();
-        if (!index) backup();
+        if (!index && !neural) stream(0, getPart(0));
         else fail();
       };
       next.onstart = () => {
@@ -90,7 +120,11 @@ function playback({ text, language, path, update, finish }) {
   }
 
   return {
-    start, stop,
+    start() {
+      if (neural || !voice || !window.SpeechSynthesisUtterance) stream(0, getPart(0));
+      else readOnDevice();
+    },
+    stop,
     pause() {
       if (audio) audio.pause();
       else synth.pause();

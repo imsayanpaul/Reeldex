@@ -19,6 +19,8 @@ test('selects a local voice in the requested language only', () => {
   assert.equal(localVoice(synth, 'hi'), hindi);
   assert.equal(localVoice(synth, 'bn'), undefined);
   assert.equal(localVoice(undefined, 'hi'), undefined);
+  const premium = { lang: 'hi-IN', name: 'Hindi (Enhanced)', localService: true };
+  assert.equal(localVoice({ getVoices: () => [hindi, premium] }, 'hi'), premium);
 });
 
 test('long readings keep every word, in order, and respect sentence endings', () => {

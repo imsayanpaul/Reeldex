@@ -1161,8 +1161,9 @@ def _transcript_content(t):
 @router.post("/reels/{reel_id}/read-aloud", dependencies=[Depends(rate_limit("read-aloud", 12, 60))])
 def read_aloud(reel_id: int, language: str = Query(pattern="^[a-z]{2,3}$"),
                part: Literal["transcript", "translation", "caption"] = "transcript",
+               chunk: int | None = Query(None, ge=0, le=100),
                user: User = Depends(require_user), db: Session = Depends(get_db)):
-    """Fallback for browsers without a matching local voice. Never accept arbitrary text."""
+    """Read a passage from the signed-in user's reel. Never accept arbitrary text."""
     reel = get_owned_reel(db, user, reel_id)
     t = reel.transcript
     if reel.status != "completed":
@@ -1176,8 +1177,18 @@ def read_aloud(reel_id: int, language: str = Query(pattern="^[a-z]{2,3}$"),
     if not text or not text.strip():
         raise HTTPException(409, "This text is unavailable. Reopen the reel and try again.")
     db.rollback()
-    audio = speech.render(text, "en" if part == "translation" else language)
-    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "private, no-store"})
+    language = "en" if part == "translation" else language
+    headers = {"Cache-Control": "private, no-store"}
+    if chunk is not None:
+        pieces = speech.passages(text)
+        if chunk >= len(pieces):
+            raise HTTPException(422, "This passage is unavailable. Reopen the reel and try again.")
+        headers["X-Reading-Parts"] = str(len(pieces))
+        headers["Access-Control-Expose-Headers"] = "X-Reading-Parts"
+        audio = speech.natural(pieces[chunk], language)
+    else:
+        audio = speech.render(text, language)
+    return Response(audio, media_type="audio/mpeg", headers=headers)
 
 
 @router.get("/reels/{reel_id}")

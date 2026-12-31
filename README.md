@@ -101,7 +101,7 @@ The Vault has four sections. **Reels** holds the original saves. The other three
 Read the summary, key points, tools, links, promo codes and steps where available. Star the reel or add a private **Why I saved this** note of up to 2,000 characters.
 
 - Read a timestamped transcript, translate it to English, copy it or download text (`.txt`) or timed subtitles (`.srt`).
-- Tap **Read aloud** beside the transcript or caption. Pause, resume or stop at any time. The English view reads the translated transcript. ReelDex uses a matching local voice when available. On Android or when a device voice is unavailable, ReelDex generates speech on its server from up to 12,000 characters of saved text and keeps no audio file.
+- Tap **Read aloud** beside the transcript or caption. Pause, resume or stop at any time. Hindi and English use neural speech, including the English translation. The ReelDex voice service reads up to 12,000 characters in short passages and keeps no audio file. Other languages use a matching device voice or a basic server voice.
 - Read extracted slide text in order. The summary indicates when it covers only some slides or just the cover and caption.
 - For reels without enough speech, ReelDex can summarise the creator’s caption. A transcript needs at least five distinct words to count as speech.
 - Open the original on Instagram, move the reel to a collection or retry failed processing.
@@ -222,7 +222,10 @@ The web app renders cached results first, lazy-loads thumbnails and loads Markdo
 
 Use Python 3.10+, Node.js compatible with the frontend dependencies, FFmpeg and a [Groq API key](https://console.groq.com/). See the [licence](LICENSE) for permitted use.
 
-For the optional server reading voice, install [eSpeak NG](https://github.com/espeak-ng/espeak-ng) and make sure both `espeak-ng` and `ffmpeg` are on your PATH. The Docker image includes both.
+For Hindi and English narration, deploy `frontend/api/narrate.py` with `frontend/requirements.txt` on the frontend host. Set the same private `REEL_HELPER_SECRET` on both services and set `FRONTEND_URL` on the API. The voice worker downloads and verifies public [Piper](https://github.com/OHF-Voice/piper1-gpl) models once per cold instance. Hugging Face receives requests for model files only. The Docker image includes [eSpeak NG](https://github.com/espeak-ng/espeak-ng) and FFmpeg for basic playback in other languages.
+
+- [Hindi Rasa voice](https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/hi/hi_IN/rasa_female/medium/MODEL_CARD) uses [AI4Bharat Rasa](https://huggingface.co/datasets/ai4bharat/Rasa) by Varadhan et al. under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [English Hi-Fi TTS voice](https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/hifi_tts_92/medium/MODEL_CARD) uses [NVIDIA Hi-Fi TTS](https://www.openslr.org/109/) by Bakhturina, Lavrukhin, Ginsburg and Zhang, reader 92, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ```bash
 git clone https://github.com/imsayanpaul/Reeldex.git
