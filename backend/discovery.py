@@ -13,6 +13,7 @@ from backend.database import get_db
 
 from backend.auth import owned_reels, get_owned_reel, require_user, rate_limit
 from backend.library import tools_for, lock_user, private_response
+from backend.insights import actions, category_for, display_title, reviewed_summary, tool_records
 from backend.models import User, Collection, ReelItem, ReelPersonal, RevisitCount, SavedSearch, Transcript
 from backend.passages import search_hits, topics
 
@@ -35,12 +36,15 @@ def search_owned(db, user, query):
     def documents():
         for reel in rows:
             t = reel.transcript
-            yield {"id": reel.id, "title": reel.title, "author": reel.author, "note": notes.get(reel.id),
-                   "caption": reel.caption, "slides": reel.slides, "category": reel.category,
-                   "tags": reel.tags, "action_items": reel.action_items, "music_tracks": reel.music_tracks,
+            summary = reviewed_summary(t.summary, t.full_text) if t else ""
+            yield {"id": reel.id, "title": reel.title, "author": reel.author_handle or reel.author, "note": notes.get(reel.id),
+                   "caption": reel.caption, "slides": reel.slides,
+                   "category": category_for(reel.category, reel.title, reel.tags, summary),
+                   "tags": reel.tags, "action_items": list(actions(reel.action_items, t.full_text if t else "")),
+                   "music_tracks": reel.music_tracks,
                    "collection_name": reel.collection.name if reel.collection else None,
                    "full_text": t.full_text if t else "", "segments": t.segments if t else [],
-                   "summary": t.summary if t else ""}
+                   "summary": summary}
     return search_hits(documents(), query)
 
 
@@ -79,16 +83,20 @@ def scoped_reels(db, user, scope):
         return rows.filter(ReelItem.id.in_(ids))
     if not scope.key:
         raise missing
-    if scope.kind == "topic":
-        return rows.filter(func.coalesce(ReelItem.category, "General Knowledge") == scope.key)
     if scope.kind == "language":
         return rows.outerjoin(ReelItem.transcript).filter(func.coalesce(Transcript.language, "en") == scope.key)
-    if scope.kind == "creator":
+    if scope.kind == "topic":
+        fields = rows.outerjoin(ReelItem.transcript).with_entities(
+            ReelItem.id, ReelItem.category, ReelItem.title, ReelItem.tags, Transcript.summary)
+        ids = [r.id for r in fields if category_for(r.category, r.title, r.tags, r.summary) == scope.key]
+    elif scope.kind == "creator":
         ids = [r.id for r in rows.with_entities(ReelItem.id, ReelItem.author_handle, ReelItem.author)
                if creator(r.author_handle, r.author) == scope.key]
     elif scope.kind == "tool":
-        ids = [r.id for r in rows.with_entities(ReelItem.id, ReelItem.action_items)
-               if any(t["key"] == scope.key for t in tools_for(r.action_items))]
+        fields = rows.outerjoin(ReelItem.transcript).with_entities(
+            ReelItem.id, ReelItem.action_items, func.substr(Transcript.full_text, 1, 512).label("intro"))
+        ids = [r.id for r in fields if any(scope.key in (t["key"], legacy)
+                                          for t, legacy in tool_records(r.action_items, r.intro))]
     else:
         raise missing
     return rows.filter(ReelItem.id.in_(ids))
@@ -107,7 +115,7 @@ def related(db, user, reel_id):
         func.substr(Transcript.summary, 1, 500).label("summary"))
     entries, frequency = {}, Counter()
     for row in rows:
-        tools = {t["key"]: t["name"] for t in tools_for(row.action_items)}
+        tools = {t["key"]: t["name"] for t in tools_for(row.action_items, row.spoken)}
         tags = {s.strip("# ").casefold() for s in row.tags or [] if isinstance(s, str) and len(s.strip("# ")) >= 3}
         words = {w for w in topics(" ".join([row.title or "", row.spoken or "", row.summary or ""]))
                  if len(w) >= 5 and w not in STOP and not w.isnumeric()}
@@ -116,6 +124,7 @@ def related(db, user, reel_id):
     if reel_id not in entries:
         return []
     ref, ref_tools, ref_tags, ref_words = entries[reel_id]
+    ref_category = category_for(ref.category, ref.title, ref.tags, ref.summary)
     ranked = []
     for row, tools, tags, words in entries.values():
         if row.id == ref.id:
@@ -124,7 +133,7 @@ def related(db, user, reel_id):
         common = sorted((tags & ref_tags) - STOP - {"reels", "viral", "trending", "explore", "fyp"})
         rare = sorted((w for w in words & ref_words if frequency[w] <= max(2, len(entries) * .25)),
                       key=lambda w: (frequency[w], w))
-        same = bool(row.category and row.category == ref.category)
+        same = category_for(row.category, row.title, row.tags, row.summary) == ref_category
         if matches:
             reason = "Both mention " + tools[matches[0]]
         elif common and (same or rare or len(common) >= 2):
@@ -142,7 +151,7 @@ def related(db, user, reel_id):
         if identity in seen:
             continue
         seen.add(identity)
-        results.append({"id": row.id, "title": row.title or "Saved reel", "reason": reason})
+        results.append({"id": row.id, "title": display_title(row.title, row.summary) or "Saved reel", "reason": reason})
         if len(results) == 3:
             break
     return results

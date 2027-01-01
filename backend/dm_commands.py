@@ -10,7 +10,8 @@ from backend.auth import owned_reels
 from backend.discovery import search_owned
 from backend.instagram_bot import extract_reel_urls_from_text
 from backend.library import lock_user, tools_for
-from backend.models import ReelItem, ReelPersonal, WebhookEvent
+from backend.models import ReelItem, ReelPersonal, Transcript, WebhookEvent
+from backend.insights import display_title
 
 COMMAND = re.compile(r"/?(latest|random|stats|tools|help|search|note|menu|cancel)(?:\s+(.+))?", re.I | re.S)
 HELP = ("ReelDex commands\nlatest · last 3 saves\nsearch <words> · find a reel\ntools · top tools\n"
@@ -106,14 +107,15 @@ def command_reply(db, user, message, reply_mid, vault_link):
     elif cmd == "help":
         text = HELP
     elif cmd in ("tools", "stats"):
-        items = query.filter(ReelItem.status == "completed").with_entities(ReelItem.action_items).all()
-        counts = Counter(t["name"] for row in items for t in tools_for(row.action_items))
+        items = query.filter(ReelItem.status == "completed").outerjoin(ReelItem.transcript).with_entities(
+            ReelItem.action_items, func.substr(Transcript.full_text, 1, 512).label("intro")).all()
+        counts = Counter(t["name"] for row in items for t in tools_for(row.action_items, row.intro))
         if cmd == "stats":
             text = f"{query.count()} saved · {len(items)} ready · {len(counts)} unique tools"
         else:
             text = "\n".join(f"• {name[:48]} · {count}" for name, count in counts.most_common(5)) or "No tools found yet."
     else:
-        fields = query.with_entities(ReelItem.id, ReelItem.title)
+        fields = query.outerjoin(ReelItem.transcript).with_entities(ReelItem.id, ReelItem.title, Transcript.summary)
         if cmd == "search":
             if not arg:
                 return "Try “search design tools” or another phrase from a reel."
@@ -126,7 +128,7 @@ def command_reply(db, user, message, reply_mid, vault_link):
         else:
             rows = fields.order_by(func.coalesce(ReelItem.saved_at, ReelItem.created_at).desc(),
                                    ReelItem.id.desc()).limit(3).all()
-        text = "\n".join(f"#{r.id} · {(r.title or 'Saved reel')[:78]}" for r in rows)
+        text = "\n".join(f"#{r.id} · {(display_title(r.title, r.summary) or 'Saved reel')[:78]}" for r in rows)
         if len(rows) == 1:
             target = rows[0].id
         if not rows:

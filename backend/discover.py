@@ -13,7 +13,8 @@ from backend.auth import is_admin, rate_limit, require_admin, require_user
 from backend.carousel import instagram_post_data, shortcode_from_media_id
 from backend.config import settings
 from backend.database import SessionLocal, get_db
-from backend.library import PRODUCTS, lock_user, private_response, tools_for
+from backend.library import lock_user, private_response
+from backend.insights import PRODUCTS, tools_for
 from backend.models import DiscoverListing, DiscoverMember, DiscoverState, ReelItem, User
 from backend.summarizer import CATEGORIES
 

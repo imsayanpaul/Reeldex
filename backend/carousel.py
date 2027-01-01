@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from backend.downloader import _instagram_media_host
-from backend.summarizer import extract_reel_insights
+from backend.summarizer import caption_is_useful, clean_caption, extract_reel_insights, validated_insights
 from backend.instagram_token import current_token
 from backend.instagram_bot import LOOKUP_HOSTS
 
@@ -254,9 +254,15 @@ def slide_insights(slides, title, caption=None):
             return "", {"summary": "No readable slide text was available."}
         return source, extract_reel_insights(source, title, caption, slides=True, partial=True)
     if not source:
+        if caption_is_useful(clean_caption(caption)):
+            return "", extract_reel_insights("", title, caption, slides=True)
         return "", {"summary": "No readable slide text was available."}
     notes = source
     while len(notes) > 18000:
         notes = "\n".join(extract_reel_insights(notes[i:i+12000], title, slides=True)["summary"][:3000]
                           for i in range(0, len(notes), 12000))
-    return source, extract_reel_insights(notes, title, slides=True)
+    result = extract_reel_insights(notes, title, caption=caption, slides=True)
+    if notes != source:
+        # A summary generated for a batch of slides is not proof that a product appeared.
+        result = validated_insights(result, title, source + "\n" + clean_caption(caption))
+    return source, result

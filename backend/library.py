@@ -1,16 +1,16 @@
 """Private annotations and directories derived from the current user's saves."""
 from collections import Counter
-from hashlib import sha256
-import json
-import re
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, StrictBool
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from backend.auth import get_owned_reel, owned_reels, require_user, rate_limit
 from backend.database import get_db
-from backend.models import ReelItem, ReelPersonal, SavedSearch, ToolPreference, User
+from backend.insights import actions, category_for, display_title, key_for, reviewed_summary, tool_records, tools_for
+from backend.models import ReelItem, ReelPersonal, SavedSearch, ToolPreference, Transcript, User
+
 
 def private_response(response: Response):
     response.headers["Cache-Control"] = "private, no-store"
@@ -19,83 +19,15 @@ def private_response(response: Response):
 router = APIRouter(prefix="/library", dependencies=[Depends(private_response)])
 writes = [Depends(rate_limit("library-edit", 180, 60))]
 
-# Only link to curated sites. Never turn arbitrary extracted text into a URL.
-PRODUCTS = [
-    ("Figma", "figma.com", "Design interfaces and interactive prototypes.", []),
-    ("Canva", "canva.com", "Create graphics, presentations and social posts.", []),
-    ("Notion", "notion.com", "Organise notes, projects and databases.", ["notion.so"]),
-    ("ChatGPT", "chatgpt.com", "Ask questions, draft text and work with files.", ["chat gpt", "chat.openai.com"]),
-    ("Claude", "claude.ai", "Write, analyse documents and code with AI.", ["claude ai"]),
-    ("Perplexity", "perplexity.ai", "Research questions with cited sources.", ["perplexity ai"]),
-    ("CapCut", "capcut.com", "Edit videos and add captions.", ["cap cut"]),
-    ("Remove.bg", "remove.bg", "Remove backgrounds from images.", ["remove bg"]),
-    ("GitHub", "github.com", "Host code and collaborate on projects.", []),
-    ("Visual Studio Code", "code.visualstudio.com", "Edit and debug code.", ["vs code", "vscode"]),
-    ("Descript", "descript.com", "Edit audio and video through transcripts.", []),
-    ("Google Gemini", "gemini.google.com", "Work with text and images using AI.", ["gemini ai"]),
-    ("Framer", "framer.com", "Design and publish websites.", []),
-    ("Midjourney", "midjourney.com", "Generate images from prompts.", []),
-]
-ALIASES = {alias.casefold(): (name, domain, purpose)
-           for name, domain, purpose, aliases in PRODUCTS
-           for alias in [name, domain, *aliases]}
 
-
-def key_for(text):
-    return sha256(text.encode()).hexdigest()[:32]
-
-
-def actions(items):
-    for entry in items if isinstance(items, list) else []:
-        if isinstance(entry, str) and entry.lstrip().startswith(("{", "[")):
-            try:
-                entry = json.loads(entry)
-            except ValueError:
-                continue
-        if isinstance(entry, str):
-            entry = {"text": entry}
-        if not isinstance(entry, dict):
-            continue
-        kind = str(entry.get("type", "")).lower()
-        if "code" in kind or "promo" in kind:
-            continue
-        tool = kind in {"tool", "app", "website", "link", "tool/link", "tools"}
-        fields = ("text", "name", "value", "title", "action", "item", "tool", "url")
-        text = next((entry[k].strip() for k in fields
-                     if isinstance(entry.get(k), str) and entry[k].strip()), "")
-        if text and not re.match(r"^(none|n/a|not mentioned)\b", text, re.I):
-            yield tool, text, entry
-
-
-def tools_for(items):
-    seen = set()
-    for tool, text, entry in actions(items):
-        if not tool or len(text) > 200 or re.match(r"^(open|click|tap|go to|visit|select|press)\s", text, re.I):
-            continue
-        normalized = " ".join(text.casefold().split())
-        domain = re.sub(r"^(?:https?://)?(?:www\.)?", "", normalized)
-        domain = re.split(r"[?#]", domain)[0].rstrip("/")
-        product = ALIASES.get(normalized) or (ALIASES.get(domain) if "." in domain else None)
-        if product:
-            name, domain, purpose = product
-            key, url = domain, "https://" + domain + "/"
-        else:
-            # Preserve variants, paths and subdomains when identity is uncertain.
-            name, key, url = text, "name-" + key_for(normalized), None
-            purpose = entry.get("purpose") or entry.get("description")
-            purpose = purpose[:300] if isinstance(purpose, str) else None
-        if key not in seen:
-            seen.add(key)
-            yield dict(key=key, name=name, website=url, purpose=purpose)
-
-
-def personal_data(items, personal):
+def personal_data(items, personal, speech=""):
     saved = dict(personal.steps or {}) if personal else {}
     occurrences = Counter()
     steps = []
-    for tool, text, _ in actions(items):
-        if tool:
+    for action in actions(items, speech=speech):
+        if action["type"] != "step":
             continue
+        text = action["text"]
         normalized = " ".join(text.casefold().split()).rstrip(".!? ")
         occurrences[normalized] += 1
         key = key_for(f"{occurrences[normalized]}:{normalized}")
@@ -110,24 +42,45 @@ def preferences(pref):
     return dict(favourite=bool(pref and pref.favourite), tried=bool(pref and pref.tried))
 
 
+def _directory_rows(db, user):
+    # Only numbered lists need source text for checking the boundaries of each explanation.
+    numbered = case((Transcript.full_text.ilike("%number %"), Transcript.full_text)).label("numbered")
+    return owned_reels(db, user).outerjoin(ReelItem.transcript).with_entities(
+        ReelItem.id, ReelItem.action_items, ReelItem.category, ReelItem.title, ReelItem.tags, Transcript.summary,
+        numbered, func.substr(Transcript.full_text, 1, 512).label("intro"),
+    ).order_by(ReelItem.created_at.desc(), ReelItem.id.desc())
+
+
+def directory_tools(rows, prefs, only=None):
+    """Merge each user's old name-based preferences until they edit the new identity."""
+    tools = {}
+    for reel in rows:
+        for tool, legacy in tool_records(reel.action_items, reel.intro):
+            key = tool["key"]
+            if only and key != only:
+                continue
+            if key not in tools:
+                tools[key] = dict(**tool, **preferences(prefs.get(key)), sources=[],
+                                  category=category_for(reel.category, reel.title, reel.tags, reel.summary),
+                                  context=display_title(reel.title, reviewed_summary(reel.summary, reel.numbered)))
+            current = tools[key]
+            if key not in prefs and legacy in prefs:
+                for field, value in preferences(prefs[legacy]).items():
+                    current[field] |= value
+            if not current["purpose"] and tool["purpose"]:
+                current["purpose"] = tool["purpose"]
+            if not current["sources"] or current["sources"][-1] != reel.id:
+                current["sources"].append(reel.id)
+    return tools
+
+
 @router.get("")
 def library(user: User = Depends(require_user), db: Session = Depends(get_db)):
     notes = {r.reel_id: r for r in db.query(ReelPersonal).filter_by(user_id=user.id)}
     prefs = {r.tool_key: r for r in db.query(ToolPreference).filter_by(user_id=user.id)}
-    rows = owned_reels(db, user).with_entities(
-        ReelItem.id, ReelItem.action_items, ReelItem.category, ReelItem.title,
-    ).order_by(ReelItem.created_at.desc(), ReelItem.id.desc())
-    reels, tools = {}, {}
-    for reel in rows:
-        reels[reel.id] = personal_data(reel.action_items, notes.get(reel.id))
-        for tool in tools_for(reel.action_items):
-            key = tool["key"]
-            if key not in tools:
-                tools[key] = dict(**tool, **preferences(prefs.get(key)), sources=[],
-                                  category=reel.category, context=reel.title)
-            if not tools[key]["purpose"] and tool["purpose"]:
-                tools[key]["purpose"] = tool["purpose"]
-            tools[key]["sources"].append(reel.id)
+    rows = _directory_rows(db, user).all()
+    tools = directory_tools(rows, prefs)
+    reels = {r.id: personal_data(r.action_items, notes.get(r.id), r.numbered) for r in rows}
     reminders = {rid: {"opened": row.opened_at, "dismissed": row.dismissed, "until": row.snoozed_until}
                  for rid, row in notes.items() if rid in reels and (row.opened_at or row.dismissed or row.snoozed_until)}
     searches = db.query(SavedSearch).filter_by(user_id=user.id).order_by(SavedSearch.id.desc())
@@ -160,8 +113,9 @@ def edit_reel(reel_id: int, edit: ReelEdit, user: User = Depends(require_user), 
     lock_user(db, user)
     reel = get_owned_reel(db, user, reel_id)
     row = db.get(ReelPersonal, (user.id, reel.id)) or ReelPersonal(user_id=user.id, reel_id=reel.id)
+    speech = reel.transcript.full_text if reel.transcript else ""
     if edit.done is not None or edit.kept is not None:
-        step = next((s for s in personal_data(reel.action_items, row)["steps"] if s["key"] == edit.step_key), None)
+        step = next((s for s in personal_data(reel.action_items, row, speech)["steps"] if s["key"] == edit.step_key), None)
         if not step:
             raise HTTPException(409, "Steps changed. Refresh your vault.")
         states = dict(row.steps or {})
@@ -183,7 +137,7 @@ def edit_reel(reel_id: int, edit: ReelEdit, user: User = Depends(require_user), 
         row.favourite = edit.favourite
     db.add(row)
     db.flush()
-    result = personal_data(reel.action_items, row)
+    result = personal_data(reel.action_items, row, speech)
     db.commit()
     return result
 
@@ -192,9 +146,16 @@ def edit_reel(reel_id: int, edit: ReelEdit, user: User = Depends(require_user), 
 def edit_tool(edit: ToolEdit, user: User = Depends(require_user), db: Session = Depends(get_db)):
     lock_user(db, user)
     reel = get_owned_reel(db, user, edit.source_id)
-    if not any(tool["key"] == edit.tool_key for tool in tools_for(reel.action_items)):
+    speech = reel.transcript.full_text if reel.transcript else ""
+    if not any(tool["key"] == edit.tool_key for tool in tools_for(reel.action_items, speech)):
         raise HTTPException(404, "Tool not found")
-    row = db.get(ToolPreference, (user.id, edit.tool_key)) or ToolPreference(user_id=user.id, tool_key=edit.tool_key)
+    row = db.get(ToolPreference, (user.id, edit.tool_key))
+    if row is None:
+        prefs = {r.tool_key: r for r in db.query(ToolPreference).filter_by(user_id=user.id)
+                 if r.tool_key.startswith("name-")}
+        previous = directory_tools(_directory_rows(db, user), prefs, edit.tool_key).get(edit.tool_key) if prefs else None
+        row = ToolPreference(user_id=user.id, tool_key=edit.tool_key,
+                             favourite=bool(previous and previous["favourite"]), tried=bool(previous and previous["tried"]))
     if edit.favourite is not None:
         row.favourite = edit.favourite
     if edit.tried is not None:

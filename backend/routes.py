@@ -24,6 +24,7 @@ from backend.models import ProductCount, ReelPersonal, RevisitCount, SavedSearch
 from backend.discovery import Scope, scoped_reels, search_owned
 from backend.discover import invalidate, leave_discover
 from backend.library import lock_user
+from backend.insights import actions, category_for, display_title, reviewed_summary
 from backend.models import ReelItem, Transcript, User, PairingCode, Collection, SavedChat, WebhookEvent, Feedback, ActivityDay
 from backend.downloader import download_audio_from_reel, normalize_instagram_url, extract_shortcode
 from backend.carousel import (
@@ -120,6 +121,7 @@ def speech_flags(r: ReelItem) -> Dict[str, bool]:
 def reel_card(r: ReelItem) -> Dict[str, Any]:
     """List view of a reel: everything the cards and search need, without full transcripts."""
     t = r.transcript
+    summary = reviewed_summary(t.summary, t.full_text) if t else ""
     url = public_reel_url(r.reel_url)
     title = r.title or (f"Reel {r.shortcode}" if r.shortcode else f"Reel #{r.id}")
     error = r.error_message
@@ -137,7 +139,7 @@ def reel_card(r: ReelItem) -> Dict[str, Any]:
         "id": r.id,
         "reel_url": url,
         "shortcode": r.shortcode,
-        "title": title,
+        "title": display_title(title, summary) if r.status == "completed" else title,
         "author": r.author,
         "author_handle": r.author_handle,
         "thumbnail_url": thumb_for(r),
@@ -147,9 +149,9 @@ def reel_card(r: ReelItem) -> Dict[str, Any]:
         "collection_emoji": r.collection.emoji if r.collection else None,
         "source": r.source,
         "sender_username": r.sender_username,
-        "category": r.category or "General Knowledge",
+        "category": category_for(r.category, title, r.tags, summary),
         "tags": r.tags or [],
-        "action_items": r.action_items or [],
+        "action_items": list(actions(r.action_items, t.full_text if t else "")),
         "status": r.status,
         "link_only": link_only,
         "error_message": error,
@@ -160,7 +162,7 @@ def reel_card(r: ReelItem) -> Dict[str, Any]:
         "has_transcript": bool(t),
         "language": t.language if t else "en",
         "preview_text": t.full_text[:140] if t and t.full_text else "",
-        "summary": t.summary if t else "",
+        "summary": summary,
         "translated_summary": t.translated_summary if t else None,
         **speech_flags(r),
     }
@@ -217,8 +219,11 @@ def reply_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: s
         return
     user = db.query(User).filter(User.id == reel.user_id).first() if reel.user_id else None
     creator = f" by @{reel.author}" if reel.author else ""
+    summary = reel.transcript.summary if reel.transcript else ""
+    category = category_for(reel.category, reel.title, reel.tags, summary)
     flags = speech_flags(reel)
-    head = f"✨ Saved to your ReelDex!\n\n🎬 {reel.title or 'Instagram Reel'}{creator}\n"
+    title = display_title(reel.title, summary) or "Instagram Reel"
+    head = f"✨ Saved to your ReelDex!\n\n🎬 {title}{creator}\n"
     link = vault_link(user, reel.id)
     first_tip = False
     if reel.slides and any(s.get("cover_only") for s in reel.slides):
@@ -253,7 +258,7 @@ def reply_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: s
         )
     elif flags["from_caption"]:
         msg = (
-            f"{head}🏷️ [{reel.category or 'General Knowledge'}]\n\n"
+            f"{head}🏷️ [{category}]\n\n"
             "🔇 No one really talks in this reel, so I summarised it from the caption instead.\n\n"
             f"🔗 View it:\n{link}"
         )
@@ -264,7 +269,7 @@ def reply_in_dm(db: Session, reel: ReelItem, sender_id: Optional[str], source: s
         )
     else:
         msg = (
-            f"{head}🏷️ [{reel.category or 'General Knowledge'}]\n\n🔗 View summary & transcript:\n{link}"
+            f"{head}🏷️ [{category}]\n\n🔗 View summary & transcript:\n{link}"
         )
     suggestion = None
     if dm_tips.number_save(db, reel, replaced):
@@ -1204,7 +1209,7 @@ def get_reel_detail(reel_id: int, user: User = Depends(require_user), db: Sessio
     data["transcript"] = {
         "full_text": full_text_val,
         "language": t.language if t else "en",
-        "summary": t.summary if t else "",
+        "summary": data["summary"],
         "key_points": (t.key_points or []) if t else [],
         "segments": segments_data,
         "translated_text": t.translated_text if t else None,
@@ -1411,16 +1416,17 @@ def ask_chat_endpoint(req: AskChatRequest, request: Request, header_token: Optio
     reels_context = []
     for r in reels_db:
         t = r.transcript
+        summary = reviewed_summary(t.summary, t.full_text) if t else ""
         reels_context.append({
             "id": r.id,
-            "title": r.title or f"Reel #{r.id}",
+            "title": display_title(r.title, summary) or f"Reel #{r.id}",
             "author": r.author or r.sender_username,
             "shortcode": r.shortcode,
             "reel_url": public_reel_url(r.reel_url) or (f"https://www.instagram.com/reel/{r.shortcode}/" if r.shortcode else ""),
-            "category": r.category,
+            "category": category_for(r.category, r.title, r.tags, summary),
             "tags": r.tags or [],
-            "action_items": r.action_items or [],
-            "summary": (t.summary if t else "") or "",
+            "action_items": list(actions(r.action_items, t.full_text if t else "")),
+            "summary": summary or "",
             "slides": r.slides or [],
             "caption": r.caption or "",
             "segments": t.segments if t else [],

@@ -1,4 +1,4 @@
-"""Private monthly rollups. No transcripts, notes, links or media are read."""
+"""Private monthly rollups. Use summary metadata, never speech, notes, links or media."""
 import calendar
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -12,7 +12,8 @@ from backend.auth import owned_reels, rate_limit, require_user
 from backend.database import get_db
 from backend.discovery import creator
 from backend.library import private_response, tools_for
-from backend.models import ReelItem, RevisitCount, User
+from backend.models import ReelItem, RevisitCount, Transcript, User
+from backend.insights import category_for
 
 router = APIRouter(dependencies=[Depends(private_response)])
 UTC = timezone.utc
@@ -56,7 +57,7 @@ def summarise(rows, zone):
     days = Counter()
     for r in rows:
         days[r.saved.replace(tzinfo=UTC).astimezone(zone).day] += 1
-        categories[r.category or "General Knowledge"] += 1
+        categories[category_for(r.category, r.title, r.tags, r.summary)] += 1
         handle = creator(r.author_handle, r.author)
         if handle:
             creators[handle] += 1
@@ -80,9 +81,9 @@ def build_recap(db, user, month, zone, now):
     tz = start.tzinfo
     current_start, current_end = utc(start), utc(end)
     prior_cutoff, cutoff = utc(previous_end), utc(comparable_end)
-    rows = owned.with_entities(
+    rows = owned.outerjoin(ReelItem.transcript).with_entities(
         ReelItem.id, saved.label("saved"), ReelItem.author_handle, ReelItem.author,
-        ReelItem.category, ReelItem.action_items,
+        ReelItem.category, ReelItem.action_items, ReelItem.title, ReelItem.tags, Transcript.summary,
     ).filter(saved >= utc(previous), saved < current_end).order_by(saved.desc(), ReelItem.id.desc()).all()
     selected = [r for r in rows if r.saved >= current_start]
     summary = summarise(selected, tz)
